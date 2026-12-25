@@ -1,6 +1,6 @@
 // 器カタログ — 買値・売値・在庫カタログ
 const CFG = window.APP_CONFIG || {};
-const MOCK = new URLSearchParams(location.search).has('mock') || !CFG.supabaseUrl;
+const MOCK = !CFG.supabaseUrl;  // 接続先が未設定のときだけお試しモード（本番では ?mock を無効化）
 const $app = document.getElementById('app');
 
 /* ---------- helpers ---------- */
@@ -29,12 +29,12 @@ function ask(msg, okLabel='削除する', danger=true){
 function toast(msg){ const t=document.getElementById('toast'); t.textContent=msg; t.classList.add('show'); clearTimeout(t._h); t._h=setTimeout(()=>t.classList.remove('show'),2200); }
 function photoUrl(p){
   if(!p) return '';
-  if(/^https:\/\//.test(p)) return p;
+  if(/^https:\/\/[^\s"'<>()\\]+$/.test(p)) return p;   // 引用符・括弧・空白を含むURLは使わない
   if(/^[\w.-]+\.(jpe?g|png|webp)$/i.test(p) && !p.includes('/')) return 'photos/' + encodeURIComponent(p);
   if(!MOCK && CFG.supabaseUrl) return CFG.supabaseUrl + '/storage/v1/object/public/photos/' + p.split('/').map(encodeURIComponent).join('/');
   return '';
 }
-const bg = p => { const u=photoUrl(p); return u ? `style="background-image:url('${u.replace(/'/g,'%27')}')"` : ''; };
+const bg = p => { const u=photoUrl(p).replace(/["'()<>\s\\]/g, c=>'%'+c.charCodeAt(0).toString(16).padStart(2,'0')); return u ? `style="background-image:url('${u}')"` : ''; };
 
 /* ---------- data layer ---------- */
 const state = { brands:[], series:[], items:[], brand:null, q:'', cat:'', onlyStock:false, onlyCheck:false, sort:'kana', kind:'', color:'', loaded:false };
