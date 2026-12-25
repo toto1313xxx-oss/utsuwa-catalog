@@ -2,6 +2,9 @@
 alter table public.brands add column if not exists title text;
 alter table public.brands add column if not exists intro text;
 alter table public.series add column if not exists description text;
+alter table public.items add column if not exists retail_price integer;   -- 参考新品価格（税込）
+alter table public.items add column if not exists retail_src text;
+alter table public.items add column if not exists retail_checked date;
 
 update public.brands set title='ウェッジウッド（英国）', intro='1759年、陶工ジョサイア・ウェッジウッドが英国で創業。ジャスパーやブラックバサルトなど、創業者が生み出した素材を今も作り続ける英国陶磁の代表的な名窯です。' where code='WW';
 update public.brands set title='ヘレンド（ハンガリー）', intro='1826年、ハンガリーのヘレンド村で創業。手描きと金彩の高級磁器で知られ、19世紀半ばにはハプスブルク家や欧州の貴族に納めた歴史を持ちます。' where code='HE';

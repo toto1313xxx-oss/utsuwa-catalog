@@ -88,6 +88,7 @@ async function supaApi(){
     async log(id){ return chk(await sb.from('stock_log').select('*').eq('item_id',id).order('created_at',{ascending:false}).limit(30)); },
     async saveItem(it){
       const row = { code:it.code, series_id:it.series_id, category:it.category, spec:it.spec, buy:it.buy, sell:it.sell, stock:it.stock, photos:it.photos, memo:it.memo, needs_check:it.needs_check, color:it.color||'', color_est:!!it.color_est, sort:it.sort ?? 0 };
+      if(hasRetail()) Object.assign(row,{ retail_price: it.retail_price ?? null, retail_src: it.retail_src || '', retail_checked: it.retail_checked || null });   // 列がある時だけ送る
       if(it.id) return chk(await sb.from('items').update(row).eq('id',it.id).select().single());
       return chk(await sb.from('items').insert(row).select().single());
     },
@@ -173,7 +174,22 @@ function listingText(it, cond, acc, note){
   spec.push(`【付属品】${acc||''}`);
   return [L.join('\n\n'), '━━━━━━━━━━', spec.join('\n'), note?.trim()?'\n'+note.trim():''].filter(Boolean).join('\n\n').replace(/\n{3,}/g,'\n\n');
 }
-function listingTitle(it){ const s=seriesById(it.series_id), b=brandById(s?.brand_id); return [b?.name, s?.name, it.category, it.spec].filter(Boolean).join(' ').slice(0,40); }   // メルカリの商品名は40文字まで
+// 出品タイトルだけ、正規販売店での表記に合わせる（確認できたものだけ。カタログ上の名前は変えない）
+const OFFICIAL={ 'フロレンティーンターコイズ':'フロレンティーン ターコイズ' };   // 出典: 高島屋オンラインストア WEDGWOOD
+const VARIANT=/^(グリーン|ブルー|オレンジ|ピンク|レッド|ゴールド|プレイン|ハーフレース|フルレース|ダブルレース)(\s|$)/;
+function splitVariant(spec){ const m=String(spec||'').match(VARIANT); return m ? [m[1], spec.slice(m[0].length).trim()] : ['', spec||'']; }
+function listingTitle(it){   // 例：ヘレンド アポニー・グリーン プレート 13.5cm（色・レースの種類はシリーズ名の直後）
+  const s=seriesById(it.series_id), b=brandById(s?.brand_id); const [v,rest]=splitVariant(it.spec);
+  const base = OFFICIAL[s?.name] || s?.name || '';
+  const sname = v ? `${base}${b?.code==='HE'?'・':' '}${v}` : base;
+  return [b?.name, sname, it.category, rest].filter(Boolean).join(' ').slice(0,40); }   // メルカリの商品名は40文字まで
+const hasRetail = () => MOCK || state.items.some(x=>Object.prototype.hasOwnProperty.call(x,'retail_price'));
+function retailHtml(it){
+  const q=encodeURIComponent([brandById(seriesById(it.series_id)?.brand_id)?.name, listingTitle(it).split(' ').slice(1).join(' '), '価格'].filter(Boolean).join(' '));
+  const has = it.retail_price!=null && it.retail_price!=='';
+  return `<div class="retail"><div class="rt-l"><i>参考新品価格</i>${has?`<b class="num">${yen(it.retail_price)}</b><small>${it.retail_checked?esc(it.retail_checked)+' 確認':''}${/^https:\/\//.test(it.retail_src||'')?` ・ <a href="${esc(it.retail_src)}" target="_blank" rel="noopener noreferrer">出典</a>`:''}</small>`:'<small>未登録（同じ型・同じ寸法の現行品が確認できた時だけ、編集画面で入れてください）</small>'}</div>
+    <a class="rt-q" href="https://www.google.com/search?q=${q}" target="_blank" rel="noopener noreferrer">新品価格を調べる</a></div>`;
+}
 async function copyText(t){
   try{ await navigator.clipboard.writeText(t); return true; }
   catch(e){ const ta=document.createElement('textarea'); ta.value=t; ta.style.cssText='position:fixed;top:-1000px'; document.body.appendChild(ta); ta.select(); let ok=false; try{ ok=document.execCommand('copy'); }catch(_){} ta.remove(); return ok; }
@@ -517,6 +533,7 @@ function viewItem(id){
       <div class="sell"><i>売値</i><b>${yen(it.sell)}</b></div>
       <div class="wide"><i>粗利</i><b>${yen(mg)}<small style="font-size:12px;color:var(--mute);font-weight:500">　${rate}%</small></b></div>
     </div>
+    ${hasRetail()?retailHtml(it):''}
     <div class="stockcard"><i>在庫</i>${stepHtml(it,true)}</div>
     ${it.memo?`<div class="note">${esc(it.memo)}</div>`:''}
     ${descBlock(s)}
@@ -571,6 +588,10 @@ async function editItem(idq){
     <div class="two">
       <div class="field"><label>色${it.color_est?'（写真から推定）':''}</label><select name="color"><option value="">未設定</option>${COLORS.map(([c])=>`<option ${it.color===c?'selected':''}>${c}</option>`).join('')}</select></div>
       <div class="field"><label>メモ</label><input name="memo" value="${esc(it.memo)}" placeholder="共箱 など"></div>
+      ${hasRetail()?`<div class="sec">参考新品価格（任意）</div>
+      <div class="two"><div class="field"><label>新品価格（円・税込）</label><input name="retail_price" inputmode="numeric" value="${esc(it.retail_price??'')}" placeholder="同じ型・寸法の現行品のみ"></div>
+      <div class="field"><label>確認日</label><input name="retail_checked" type="date" value="${esc(it.retail_checked||'')}"></div></div>
+      <div class="field"><label>出典URL（公式・百貨店など）</label><input name="retail_src" type="url" value="${esc(it.retail_src||'')}" placeholder="https://"></div>`:''}
     </div>
     <div class="field"><label>要確認（空欄で解除）</label><input name="needs_check" value="${esc(it.needs_check)}"></div>
     <div class="field"><label>管理番号</label><input name="code" value="${esc(it.code)}" placeholder="保存時に自動採番"></div>
@@ -602,6 +623,8 @@ async function editItem(idq){
     const fd=new FormData(e.target);
     Object.assign(it, { series_id:fd.get('series_id'), category:fd.get('category').trim(), spec:fd.get('spec').trim(), buy:+fd.get('buy'), sell:+fd.get('sell'),
       stock: fd.get('stock')==='' ? null : Math.max(0,+fd.get('stock')), memo:fd.get('memo').trim(), needs_check:fd.get('needs_check').trim(), code:fd.get('code').trim(), color_est: (fd.get('color')===base.color ? !!base.color_est : false), color:fd.get('color') });
+    if(hasRetail()){ const rp=String(fd.get('retail_price')||'').replace(/[^0-9]/g,''); const src=String(fd.get('retail_src')||'').trim();
+      Object.assign(it,{ retail_price: rp?+rp:null, retail_src: /^https:\/\/[^\s"'<>]+$/.test(src)?src:'', retail_checked: fd.get('retail_checked')||null }); }
     const sv=document.getElementById('sv'); sv.disabled=true;
     try{
       if(!it.code) it.code = await api.nextCode(seriesById(it.series_id).brand_id);
