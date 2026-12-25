@@ -382,3 +382,19 @@ main{padding-bottom:40px}
 .band.compact .tabs{margin-top:4px}
 .band.compact .tabs .tab{padding-top:4px;padding-bottom:6px}
 @media (prefers-reduced-motion:reduce){.bar.band,.band .fude,.band .iconbtn{transition:none}}
+
+/* ---- UI見直し（読みやすさ）：小さい文字は背景との明暗差4.5:1以上・11px以上、押す所は高さ36px以上 ---- */
+:root{ --mute:#626779; --goldtx:#82622C; --warntx:#96600F; }
+.flab,.chip .cn,.tile .tbrand,.tocb,.shead .brand,.badge.r,.toc-name em{color:var(--goldtx)}
+.chip.on .cn{color:var(--gold2)}
+.badge,.flag{color:var(--warntx)}
+.info .c,.badge,.flag,.tile .tbrand,.tocb,.toc-name em,.tile .range i,.tag small,.phgrid .pi .lead{font-size:11px}
+.p i{font-size:11px;letter-spacing:.06em}
+.band .brandmark small{font-size:11px}
+.sortchip select{height:36px}
+.krail a{height:26px;width:26px;font-size:12px}
+/* 上へ戻るボタン：ヘッダーの中に出すので、行の＋−ボタンに重ならない */
+.bar .totop{display:none}
+body.deep .bar .totop{display:grid}
+.totop svg{width:18px;height:18px}
+.catnav button{height:36px;border-radius:18px}.catnav button span{color:var(--goldtx)}
