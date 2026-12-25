@@ -302,13 +302,18 @@ const barH=()=>document.querySelector('.bar')?.offsetHeight||0;
 function bandCompact(){ const b=document.querySelector('.bar.band'); if(!b) return; const y=window.scrollY;   // 行き来でちらつかないよう幅を持たせる
   if(y>64 && !b.classList.contains('compact')) b.classList.add('compact'); else if(y<8 && b.classList.contains('compact')) b.classList.remove('compact'); }
 function railVis(){ const r=document.querySelector('.krail'), f=document.getElementById('results'); if(!r||!f) return; r.classList.toggle('show', f.getBoundingClientRect().top < barH()+40); }
-// 上へ戻る：1画面ぶん以上スクロールすると、ヘッダー右に「↑」ボタンが出る
+// 上へ戻る：右下に浮かぶボタン。1画面ぶん以上下にいて、上へスクロールした時だけ出る
+// （下へスクロール中は隠れるので、在庫の＋−を押す時に重ならない）
 const TOTOP_SVG='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>';
-function toTopBtn(){ const row=document.querySelector('.bar .bar-row'); if(!row || row.querySelector('.totop')) return;
-  const b=document.createElement('button'); b.className='iconbtn totop'; b.setAttribute('aria-label','いちばん上へ'); b.innerHTML=TOTOP_SVG;
-  b.onclick=()=>window.scrollTo({top:0,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
-  const first=row.querySelector('.iconbtn'); row.insertBefore(b, first||null); }
-function deepVis(){ toTopBtn(); document.body.classList.toggle('deep', window.scrollY > window.innerHeight*0.9); }
+let lastY=0, upAcc=0;
+function toTopBtn(){ let b=document.getElementById('totop'); if(b) return b;
+  b=document.createElement('button'); b.id='totop'; b.className='totop'; b.setAttribute('aria-label','いちばん上へ'); b.innerHTML=TOTOP_SVG;
+  b.onclick=()=>{ document.body.classList.remove('showtop'); window.scrollTo({top:0,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'}); };
+  document.body.appendChild(b); return b; }
+function deepVis(){ toTopBtn(); const y=window.scrollY, d=y-lastY; lastY=y;
+  if(y < window.innerHeight*0.9){ upAcc=0; document.body.classList.remove('showtop'); return; }
+  if(d<0){ upAcc+=-d; if(upAcc>24) document.body.classList.add('showtop'); }   // 少し上へ戻したら出す
+  else if(d>0){ upAcc=0; document.body.classList.remove('showtop'); } }
 window.addEventListener('scroll', ()=>{ bandCompact(); railVis(); deepVis(); }, {passive:true});
 // 見出しへ移動：スクロール中に写真が読み込まれて位置がずれるため、止まった後に補正する
 function scrollToEl(el){ if(!el) return;
