@@ -192,8 +192,7 @@ function viewCatalog(){
     $app.innerHTML = `
   <header class="bar band">
     <div class="bar-row">
-      <div class="crest" aria-hidden="true">器</div>
-      <div class="brandmark">Catalogue<small>買値・売値・在庫</small></div>
+      <div class="brandmark"><svg class="fude" role="img" aria-label="伏見堂"><use href="#fushimido"/></svg><small>器カタログ　買値・売値・在庫</small></div>
       <button class="iconbtn" id="add" aria-label="追加">${ICON.plus}</button>
       <button class="iconbtn" id="toc" aria-label="目次">${ICON.toc}</button>
       <button class="iconbtn" id="menu" aria-label="メニュー">${ICON.menu}</button>
@@ -304,7 +303,7 @@ function openToc(){
   const groups={}; brandSeries.forEach(s=>(groups[kanaRow(s.name)] ||= []).push(s));
   const rows=ROW_ORDER.filter(r=>groups[r]);
   const el=document.createElement('div'); el.className='toc';
-  el.innerHTML=`<div class="toc-head"><div class="toc-title"><span class="crest" aria-hidden="true">器</span><div><b>目次</b><small>${esc(state.brand===0?'全ブランド':(brandById(state.brand)?.name||''))}　${brandSeries.length} シリーズ</small></div></div><button class="iconbtn" data-x aria-label="閉じる">×</button></div>
+  el.innerHTML=`<div class="toc-head"><div class="toc-title"><div><b>目次</b><small>${esc(state.brand===0?'全ブランド':(brandById(state.brand)?.name||''))}　${brandSeries.length} シリーズ</small></div></div><button class="iconbtn" data-x aria-label="閉じる">×</button></div>
     <div class="toc-keys">${rows.map(r=>`<button data-j="${r}">${r}</button>`).join('')}</div>
     <div class="toc-body">${rows.map(r=>`<section id="t-${r}"><h4>${r}</h4>${groups[r].map(s=>{ const its=itemsOf(s.id); const st=its.reduce((a,i)=>a+(i.stock||0),0); const h=heroOf(s);
       return `<button class="toc-row" data-s="${esc(s.id)}"><span class="toc-ph" ${bg(h)}></span><span class="toc-name">${state.brand===0?`<b class="tocb">${esc(brandById(s.brand_id)?.name||'')}</b>`:''}${esc(s.name)}${s.memo?` <em>${esc(s.memo)}</em>`:''}</span><span class="toc-meta num">${its.length}品 / 在庫${st}</span></button>`; }).join('')}</section>`).join('')}</div>`;
@@ -626,7 +625,7 @@ function menu(){
 /* ---------- login & boot ---------- */
 function viewLogin(msg=''){
   $app.innerHTML = `<div class="login">
-    <div class="crest big" aria-hidden="true">器</div><div class="mark">Catalogue</div><div class="sub">買値・売値・在庫</div>
+    <svg class="fude big" role="img" aria-label="伏見堂"><use href="#fushimido"/></svg><div class="sub">器カタログ　買値・売値・在庫</div>
     <div class="ornament"></div>
     <form id="lf"><input type="password" id="pw" placeholder="合言葉" autocomplete="current-password" required>
     <button class="btn" type="submit">入る</button><div class="err">${esc(msg)}</div></form></div>`;
