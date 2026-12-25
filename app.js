@@ -13,6 +13,7 @@ const ICON = {
   plus:'<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
   cam:'<svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>',
   refresh:'<svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6"/></svg>',
+  camsearch:'<svg viewBox="0 0 24 24"><path d="M3 8h3l2-3h5l2 3h3v4"/><path d="M3 8v11h9"/><circle cx="10" cy="13" r="3"/><circle cx="17.5" cy="17.5" r="3"/><path d="M20 20l2 2"/></svg>',
   toc:'<svg viewBox="0 0 24 24"><path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h11M9 8h6"/></svg>',
   sort:'<svg viewBox="0 0 24 24"><path d="M7 4v16M3 16l4 4 4-4M17 20V4M13 8l4-4 4 4"/></svg>',
   menu:'<svg viewBox="0 0 24 24"><path d="M5 7h14M5 12h14M5 17h14"/></svg>',
@@ -200,7 +201,8 @@ function viewCatalog(){
     ${state.brands.length>1 ? `<div class="tabs"><button class="tab ${state.brand===0?'on':''}" data-brand="0">すべて</button>${state.brands.map(b=>`<button class="tab ${b.id===state.brand?'on':''}" data-brand="${b.id}">${esc(b.name)}</button>`).join('')}</div>` : ''}
   </header>
   <div class="filters">
-    <div class="search">${ICON.search}<input id="q" type="search" enterkeyhint="search" placeholder="名前・サイズ・番号・金額で検索" value="${esc(state.q)}" autocomplete="off"><button class="clear" id="qc" aria-label="検索をクリア" ${state.q?'':'hidden'}>×</button></div>
+    <div class="search">${ICON.search}<input id="q" type="search" enterkeyhint="search" placeholder="名前・サイズ・番号・金額で検索" value="${esc(state.q)}" autocomplete="off"><button class="clear" id="qc" aria-label="検索をクリア" ${state.q?'':'hidden'}>×</button><button class="camq" id="camq" aria-label="写真で探す">${ICON.camsearch}</button></div>
+    <input type="file" id="camfile" accept="image/*" capture="environment" hidden>
     <div class="chips" id="chips"></div>
   </div>
   <main id="results"></main>`;
@@ -208,6 +210,8 @@ function viewCatalog(){
   q.addEventListener('input', ()=>{ state.q=q.value; qc.hidden=!state.q; drawResults(); });
   q.addEventListener('keydown', e=>{ if(e.key==='Enter') q.blur(); });
   qc.onclick=()=>{ state.q=''; q.value=''; qc.hidden=true; drawResults(); q.focus(); };
+  document.getElementById('camq').onclick=()=>document.getElementById('camfile').click();
+  document.getElementById('camfile').onchange=e=>{ const f=e.target.files[0]; e.target.value=''; if(f) photoSearch(f); };
   $app.querySelectorAll('[data-brand]').forEach(b=>b.onclick=()=>{ state.brand=+b.dataset.brand; state.cat=''; state.kind=''; viewCatalog(); b.scrollIntoView({inline:'center',block:'nearest'}); });
   document.getElementById('toc').onclick=openToc;
   document.getElementById('menu').onclick=menu;
@@ -296,6 +300,69 @@ function drawResults(){
 function railVis(){ const r=document.querySelector('.krail'), f=document.getElementById('results'); if(!r||!f) return; r.classList.toggle('show', f.getBoundingClientRect().top < 40); }
 window.addEventListener('scroll', railVis, {passive:true});
 function scrollToEl(el){ if(!el) return; const top=el.getBoundingClientRect().top+window.scrollY-12; window.scrollTo({top,behavior:'smooth'}); }
+
+/* ---------- 写真で探す ---------- */
+let IS=null, IDX=null;
+const EXTRA_KEY='tw_idx_extra_v3';
+async function loadIndex(){
+  if(!IS) IS = await import('./imgsearch.js');
+  if(!IDX){
+    const r = await fetch('photo-index.json',{cache:'no-cache'}); const j = r.ok ? await r.json() : {photos:{}};
+    IDX = new Map(Object.entries(j.photos).map(([k,v])=>[k,IS.unpack(v)]));
+    try{ const ex=JSON.parse(localStorage.getItem(EXTRA_KEY)||'{}'); for(const [k,v] of Object.entries(ex)) IDX.set(k,IS.unpack(v)); }catch(e){}
+  }
+}
+async function ensureIndexed(photos){   // 後から追加された写真は端末で特徴量を作って保存
+  const miss = photos.filter(p=>!IDX.has(p) && photoUrl(p)); if(!miss.length) return;
+  let ex={}; try{ ex=JSON.parse(localStorage.getItem(EXTRA_KEY)||'{}'); }catch(e){}
+  for(const p of miss){ try{ const f=await IS.extract(photoUrl(p)); IDX.set(p,f); ex[p]=IS.pack(f); }catch(e){} }
+  try{ localStorage.setItem(EXTRA_KEY, JSON.stringify(ex)); }catch(e){}
+}
+function photoOwners(){
+  const m=new Map();
+  for(const it of state.items) for(const p of (it.photos||[])) if(!m.has(p)) m.set(p,{item:it, series:seriesById(it.series_id)});
+  for(const s of state.series) if(s.hero_photo && !m.has(s.hero_photo)) m.set(s.hero_photo,{item:null, series:s});
+  return m;
+}
+async function photoSearch(file){
+  const el=document.createElement('div'); el.className='toc psearch';
+  const url=URL.createObjectURL(file);
+  let scope = state.brand || 0;
+  el.innerHTML=`<div class="toc-head"><div class="toc-title"><div><b>写真で探す</b><small id="pss">照合しています…</small></div></div><button class="iconbtn" data-x aria-label="閉じる">×</button></div>
+    <div class="ps-q"><div class="ps-img" style="background-image:url('${url}')"></div><div class="ps-tip">器を画面いっぱいに、真上か斜め上から撮ると精度が上がります。<br>結果は候補です。必ず実物と見比べてください。</div></div>
+    <div class="toc-keys" id="psscope"></div>
+    <div class="toc-body" id="psres"><div class="muted">照合しています…</div></div>`;
+  document.body.appendChild(el); document.body.style.overflow='hidden';
+  const close=()=>{ el.remove(); document.body.style.overflow=''; URL.revokeObjectURL(url); };
+  el.querySelector('[data-x]').onclick=close;
+  let q;
+  try{
+    await loadIndex();
+    q = await IS.extract(file);
+  }catch(e){ el.querySelector('#psres').innerHTML='<div class="empty-state"><b>写真を読み込めませんでした</b>別の写真でお試しください</div>'; return; }
+  const owners=photoOwners();
+  const draw=async()=>{
+    const scopes=[[0,'全ブランド'],...state.brands.map(b=>[b.id,b.name])];
+    el.querySelector('#psscope').innerHTML=scopes.map(([id,n])=>`<button class="pschip ${scope===id?'on':''}" data-sc="${id}">${esc(n)}</button>`).join('');
+    el.querySelectorAll('[data-sc]').forEach(b=>b.onclick=()=>{ scope=+b.dataset.sc; draw(); });
+    const cand=[...owners.entries()].filter(([p,o])=>o.series && (scope===0 || o.series.brand_id===scope));
+    await ensureIndexed(cand.map(([p])=>p));
+    const best=new Map();
+    for(const [p,o] of cand){ const f=IDX.get(p); if(!f) continue; const sc=IS.score(q,f); const cur=best.get(o.series.id); if(!cur || sc>cur.sc) best.set(o.series.id,{sc,p,o}); }
+    const list=[...best.values()].sort((a,b)=>b.sc-a.sc).slice(0,6);
+    const top=list[0]?.sc||1, low=list[list.length-1]?.sc||0;
+    el.querySelector('#pss').textContent = `${scope===0?'全ブランド':esc(brandById(scope)?.name||'')}から ${best.size} シリーズを照合`;
+    el.querySelector('#psres').innerHTML = list.length ? `<h4>候補</h4>`+list.map((c,k)=>{
+      const pct=Math.round(100*(c.sc-low*0.9)/Math.max(1e-6,top-low*0.9));
+      return `<button class="ps-row" data-s="${esc(c.o.series.id)}" data-i="${esc(c.o.item?.id||'')}">
+        <span class="ps-rank">${k+1}</span><span class="toc-ph" ${bg(c.p)}></span>
+        <span class="toc-name"><b class="tocb">${esc(brandById(c.o.series.brand_id)?.name||'')}</b>${esc(c.o.series.name)}${c.o.item?`<small class="ps-it">${esc(itemTitle(c.o.item))}　売 ${yen(c.o.item.sell)}</small>`:''}
+          <span class="ps-bar"><i style="width:${Math.max(8,Math.min(100,pct))}%"></i></span></span></button>`; }).join('')
+      : '<div class="empty-state"><b>候補がありません</b>ブランドを「全ブランド」にしてお試しください</div>';
+    el.querySelectorAll('.ps-row').forEach(b=>b.onclick=()=>{ close(); go(b.dataset.i ? '/i/'+b.dataset.i : '/s/'+b.dataset.s); });
+  };
+  draw();
+}
 
 /* ---------- table of contents ---------- */
 function openToc(){
