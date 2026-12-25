@@ -436,3 +436,4 @@ main{padding-bottom:calc(88px + var(--safe-b))}  /* 最後の行が右下のボ�
 .retail small{font-size:11.5px;color:var(--mute);line-height:1.6}
 .retail small a{color:var(--goldtx)}
 .retail .rt-q{flex:none;display:inline-flex;align-items:center;height:36px;padding:0 14px;border-radius:18px;border:1px solid var(--navy);color:var(--navy);font-size:12.5px;text-decoration:none}
+.lst-btns .btn{min-width:150px;padding:0 12px;letter-spacing:.04em;font-size:14px;white-space:nowrap}   /* 2つ並ばない幅では縦に並べる */
