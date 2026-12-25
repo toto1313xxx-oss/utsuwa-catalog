@@ -370,3 +370,15 @@ main{padding-bottom:40px}
 .band .brandmark{min-width:0;flex:1}
 .band .brandmark small{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block}
 @media(max-width:360px){.band .brandmark small{letter-spacing:.12em}}
+
+/* ヘッダー追尾：一覧でも上に張り付き、スクロールすると細くなる */
+.bar.band{position:sticky;top:0;z-index:20;transition:padding .2s ease}
+.band .fude{transition:height .2s ease}
+.band .iconbtn{transition:width .2s ease,height .2s ease}
+.band.compact{padding-top:calc(env(safe-area-inset-top) + 6px);padding-bottom:6px;box-shadow:0 6px 18px rgba(12,18,36,.28)}
+.band.compact .fude{height:28px}
+.band.compact .brandmark small{display:none}
+.band.compact .iconbtn{width:36px;height:36px}
+.band.compact .tabs{margin-top:4px}
+.band.compact .tabs .tab{padding-top:4px;padding-bottom:6px}
+@media (prefers-reduced-motion:reduce){.bar.band,.band .fude,.band .iconbtn{transition:none}}

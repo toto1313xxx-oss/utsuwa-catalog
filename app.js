@@ -204,6 +204,7 @@ function viewCatalog(){
     <div class="chips" id="chips"></div>
   </div>
   <main id="results"></main>`;
+  bandCompact();
   const q=document.getElementById('q'), qc=document.getElementById('qc');
   q.addEventListener('input', ()=>{ state.q=q.value; qc.hidden=!state.q; drawResults(); });
   q.addEventListener('keydown', e=>{ if(e.key==='Enter') q.blur(); });
@@ -293,9 +294,24 @@ function drawResults(){
   railVis();
   bindRows();
 }
-function railVis(){ const r=document.querySelector('.krail'), f=document.getElementById('results'); if(!r||!f) return; r.classList.toggle('show', f.getBoundingClientRect().top < 40); }
-window.addEventListener('scroll', railVis, {passive:true});
-function scrollToEl(el){ if(!el) return; const top=el.getBoundingClientRect().top+window.scrollY-12; window.scrollTo({top,behavior:'smooth'}); }
+const barH=()=>document.querySelector('.bar')?.offsetHeight||0;
+function bandCompact(){ const b=document.querySelector('.bar.band'); if(!b) return; const y=window.scrollY;   // 行き来でちらつかないよう幅を持たせる
+  if(y>64 && !b.classList.contains('compact')) b.classList.add('compact'); else if(y<8 && b.classList.contains('compact')) b.classList.remove('compact'); }
+function railVis(){ const r=document.querySelector('.krail'), f=document.getElementById('results'); if(!r||!f) return; r.classList.toggle('show', f.getBoundingClientRect().top < barH()+40); }
+window.addEventListener('scroll', ()=>{ bandCompact(); railVis(); }, {passive:true});
+// 見出しへ移動：スクロール中に写真が読み込まれて位置がずれるため、止まった後に補正する
+function scrollToEl(el){ if(!el) return;
+  const want=()=>el.getBoundingClientRect().top+window.scrollY-(window.scrollY>64?barH():barH()-40)-12;
+  window.scrollTo({top:want(),behavior:'smooth'});
+  let last=-1, still=0, fixes=0; const id=setInterval(()=>{
+    const y=Math.round(window.scrollY); still = y===last ? still+1 : 0; last=y;
+    if(still<2) return;
+    const off=el.getBoundingClientRect().top-(barH()+12);
+    if(Math.abs(off)>4 && fixes<3){ fixes++; still=0; window.scrollTo({top:window.scrollY+off,behavior:fixes>1?'auto':'smooth'}); }
+    else clearInterval(id);
+  },120);
+  setTimeout(()=>clearInterval(id),6000);
+}
 
 /* ---------- table of contents ---------- */
 function openToc(){
