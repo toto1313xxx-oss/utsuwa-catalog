@@ -6,7 +6,7 @@
 - 英語版は日本語版と同じ内容（事実を足していない）
 
 ## ブランド
-- ウェッジウッド（英国）：https://en.wikipedia.org/wiki/Wedgwood / https://www.wedgwood.com/en-be/welcometowedgwood / https://www.potteriesauctions.com/?p=25846
+- ウェッジウッド（英国）：https://en.wikipedia.org/wiki/Wedgwood / https://www.wedgwood.com/en-be/welcometowedgwood / https://www.potteriesauctions.com/?p=25846 / https://thepotteries.org/mark/w/wedgwoodj.html
 - ヘレンド（ハンガリー）：https://en.wikipedia.org/wiki/Herend_Porcelain / https://theoldstuff.com/en/porcelain-marks/category/224-herend-marks / https://herend.ca/2018/11/17/herend-code-system-guide
 - マイセン（ドイツ）：https://en.wikipedia.org/wiki/Meissen_porcelain / https://bijutsutecho.com/magazine/news/report/31294?page=2 / https://www.meissen.com/zwiebelmuster-en
 - ロイヤルコペンハーゲン（デンマーク）：https://www.royalcopenhagen.com/en-us/250-years/our-story / https://en.wikipedia.org/wiki/Royal_Copenhagen / https://www.royalcopenhagen.com/en-gb/stories/our-history/the-three-blue-waves / https://www.royalcopenhagen.com/en-si/our-legacy/our-history/the-three-blue-waves
