@@ -206,7 +206,7 @@ function viewCatalog(){
     <div class="chips" id="chips"></div>
   </div>
   <main id="results"></main>`;
-  bandCompact();
+  bandCompact(); deepVis();
   const q=document.getElementById('q'), qc=document.getElementById('qc');
   q.addEventListener('input', ()=>{ state.q=q.value; qc.hidden=!state.q; drawResults(); });
   q.addEventListener('keydown', e=>{ if(e.key==='Enter') q.blur(); });
@@ -302,7 +302,14 @@ const barH=()=>document.querySelector('.bar')?.offsetHeight||0;
 function bandCompact(){ const b=document.querySelector('.bar.band'); if(!b) return; const y=window.scrollY;   // 行き来でちらつかないよう幅を持たせる
   if(y>64 && !b.classList.contains('compact')) b.classList.add('compact'); else if(y<8 && b.classList.contains('compact')) b.classList.remove('compact'); }
 function railVis(){ const r=document.querySelector('.krail'), f=document.getElementById('results'); if(!r||!f) return; r.classList.toggle('show', f.getBoundingClientRect().top < barH()+40); }
-window.addEventListener('scroll', ()=>{ bandCompact(); railVis(); }, {passive:true});
+// 上へ戻る：1画面ぶん以上スクロールすると、ヘッダー右に「↑」ボタンが出る
+const TOTOP_SVG='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>';
+function toTopBtn(){ const row=document.querySelector('.bar .bar-row'); if(!row || row.querySelector('.totop')) return;
+  const b=document.createElement('button'); b.className='iconbtn totop'; b.setAttribute('aria-label','いちばん上へ'); b.innerHTML=TOTOP_SVG;
+  b.onclick=()=>window.scrollTo({top:0,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
+  const first=row.querySelector('.iconbtn'); row.insertBefore(b, first||null); }
+function deepVis(){ toTopBtn(); document.body.classList.toggle('deep', window.scrollY > window.innerHeight*0.9); }
+window.addEventListener('scroll', ()=>{ bandCompact(); railVis(); deepVis(); }, {passive:true});
 // 見出しへ移動：スクロール中に写真が読み込まれて位置がずれるため、止まった後に補正する
 function scrollToEl(el){ if(!el) return;
   const want=()=>el.getBoundingClientRect().top+window.scrollY-(window.scrollY>64?barH():barH()-40)-12;
