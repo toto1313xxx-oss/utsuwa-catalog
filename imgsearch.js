@@ -1,8 +1,11 @@
 // 写真で探す — 端末内で完結する類似画像検索（色分布＋模様＋線の向き）
 // 外部サービスや追加ダウンロードは不要。特徴量の定義は検証スクリプト(feat.py)と同一。
 const SIZE = 160, SIG = 0.25;
-const W = { color: 1, lbp: 0.5, hog: 1 };
-export const DIMS = { color: 168, lbp: 10, hog: 15 };
+// 重みは同梱写真241枚で交差検証して決めた値（ring=縁と中心で分けた色、mom=色の平均とばらつき）
+const W = { color: 0.31, lbp: 3.12, hog: 0.56, ring0: 0.31, ring1: 0.25, mom: 0.05 };
+export const DIMS = { color: 168, lbp: 10, hog: 15, ring0: 54, ring1: 54, mom: 18 };
+const KEYS = ['color','lbp','hog','ring0','ring1','mom'];
+let MOM_SD = null; export function setMomSd(sd){ MOM_SD = sd; }
 
 async function toBitmap(src){
   if (src instanceof Blob) return await createImageBitmap(src, { imageOrientation: 'from-image' }); // 撮影時の向き(EXIF)を反映
@@ -41,6 +44,8 @@ function features({ w, h, d }){
   const n = w * h, cy = (h - 1) / 2, cx = (w - 1) / 2;
   const color = new Float64Array(168), lbp = new Float64Array(10), hog = new Float64Array(15);
   const gray = new Float32Array(n), wt = new Float32Array(n);
+  const ring0 = new Float64Array(54), ring1 = new Float64Array(54);
+  const ms = [[0,0,0,0,0,0,0],[0,0,0,0,0,0,0],[0,0,0,0,0,0,0]]; // 各帯: 件数, Σgray, Σgray², Σo1, Σo1², Σo2, Σo2²
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++){
     const i = y * w + x, r = d[i*4]/255, gg = d[i*4+1]/255, b = d[i*4+2]/255;
     const wy = (y - cy) / (h * SIG), wx = (x - cx) / (w * SIG), ww = Math.exp(-(wy*wy + wx*wx) / 2);
@@ -54,7 +59,20 @@ function features({ w, h, d }){
       k = hb * 9 + sb * 3 + vb;
     } else k = 162 + Math.min(Math.floor(v * 6), 5);
     color[k] += ww;
+    // 同心円の帯（中心/中間/縁）ごとの色
+    const ry = (y - cy) / (h / 2), rx = (x - cx) / (w / 2), rr = Math.sqrt(ry*ry + rx*rx);
+    let k54;
+    if (s > 0.18){ k54 = Math.min(Math.floor(hh * 12), 11) * 4 + (s > 0.5 ? 2 : 0) + (v > 0.55 ? 1 : 0); }
+    else k54 = 48 + Math.min(Math.floor(v * 6), 5);
+    const rw = Math.exp(-Math.pow(rr / 0.9, 4));
+    if (rr < 0.35) ring0[k54] += rw; else if (rr < 0.65) ring1[k54] += rw;
+    const band = rr < 0.35 ? 0 : rr < 0.65 ? 1 : rr < 1.0 ? 2 : -1;
+    if (band >= 0){ const g0 = (r + gg + b) / 3, o1 = r - gg, o2 = (r + gg - 2*b) / 2, m = ms[band];
+      m[0]++; m[1] += g0; m[2] += g0*g0; m[3] += o1; m[4] += o1*o1; m[5] += o2; m[6] += o2*o2; }
   }
+  const mom = new Float32Array(18);
+  for (let bnd = 0; bnd < 3; bnd++){ const m = ms[bnd], c = m[0] || 1;
+    for (let j = 0; j < 3; j++){ const mu = m[1 + 2*j] / c; mom[bnd*6 + j*2] = mu; mom[bnd*6 + j*2 + 1] = Math.sqrt(Math.max(0, m[2 + 2*j] / c - mu*mu)); } }
   // 模様（LBP：回転に強い一様パターン）
   const off = [[-1,-1],[-1,0],[-1,1],[0,1],[1,1],[1,0],[1,-1],[0,-1]];
   for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++){
@@ -76,13 +94,17 @@ function features({ w, h, d }){
     for (let t = 0; t < 3; t++) if (mag > th[t]) dens[t] += m;
   }
   hog[12] = dens[0]; hog[13] = dens[1]; hog[14] = dens[2];
-  return { color: unit(color), lbp: unit(lbp), hog: unit(hog) };
+  return { color: unit(color), lbp: unit(lbp), hog: unit(hog), ring0: unit(ring0), ring1: unit(ring1), mom };
 }
 function unit(v){ let s = 0; const o = new Float32Array(v.length); for (let i = 0; i < v.length; i++){ o[i] = Math.sqrt(Math.max(v[i], 0)); s += o[i]*o[i]; } s = Math.sqrt(s) || 1; for (let i = 0; i < o.length; i++) o[i] /= s; return o; }
 export async function extract(src){ const bmp = await toBitmap(src); try { return features(pixels(bmp)); } finally { bmp.close && bmp.close(); } }
 
-// 索引：写真名 → 量子化した特徴量（0〜255）
-export function pack(f){ const a = new Uint8Array(DIMS.color + DIMS.lbp + DIMS.hog); let o = 0; for (const k of ['color','lbp','hog']) for (const x of f[k]) a[o++] = Math.round(Math.min(1, x) * 255); let s = ''; for (const b of a) s += String.fromCharCode(b); return btoa(s); }
-export function unpack(b64){ const s = atob(b64), a = new Float32Array(s.length); for (let i = 0; i < s.length; i++) a[i] = s.charCodeAt(i) / 255; let o = 0; const r = {}; for (const k of ['color','lbp','hog']){ r[k] = a.subarray(o, o + DIMS[k]); o += DIMS[k]; } return r; }
+// 索引：写真名 → 量子化した特徴量（0〜255）。mom は -1〜1 を 0〜255 に写す
+export function pack(f){ const a = []; for (const k of KEYS) for (const x of f[k]) a.push(k === 'mom' ? Math.round((Math.max(-1, Math.min(1, x)) + 1) / 2 * 255) : Math.round(Math.min(1, x) * 255)); let s = ''; for (const b of a) s += String.fromCharCode(b); return btoa(s); }
+export function unpack(b64){ const s = atob(b64), a = new Float32Array(s.length); for (let i = 0; i < s.length; i++) a[i] = s.charCodeAt(i) / 255; let o = 0; const r = {}; for (const k of KEYS){ r[k] = a.subarray(o, o + DIMS[k]); if (k === 'mom') r[k] = r[k].map(v => v * 2 - 1); o += DIMS[k]; } return r; }
 function dot(a, b){ let s = 0; for (let i = 0; i < a.length; i++) s += a[i] * b[i]; return s; }
-export function score(q, f){ return (W.color * dot(q.color, f.color) + W.lbp * dot(q.lbp, f.lbp) + W.hog * dot(q.hog, f.hog)) / (W.color + W.lbp + W.hog); }
+const WSUM = KEYS.reduce((t, k) => t + W[k], 0);
+export function score(q, f){
+  let t = 0; for (const k of KEYS){ if (k === 'mom'){ if (!MOM_SD) continue; let d2 = 0; for (let i = 0; i < 18; i++){ const z = (q.mom[i] - f.mom[i]) / MOM_SD[i]; d2 += z*z; } t += W.mom * Math.exp(-d2 / 18 / 2); } else t += W[k] * dot(q[k], f[k]); }
+  return t / WSUM;
+}
