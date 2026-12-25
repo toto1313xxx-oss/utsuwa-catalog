@@ -180,6 +180,7 @@ function descBlock(s){   // シリーズ紹介＋データ表＋ブランド紹�
     ${rows.length?`<dl class="desc-dl">${rows.map(([k,v])=>`<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>`:''}
     ${si.desc_en?`<details class="desc-b"><summary>English</summary><p lang="en">${esc(si.desc_en)}</p></details>`:''}
     ${bd?`<details class="desc-b"><summary>${esc(b.title||b.name)}について</summary><p>${esc(bd)}</p>${bi.marks?`<p class="desc-m"><b>裏印の見分け方</b>　${esc(bi.marks)}</p>`:''}</details>`:''}
+    ${Array.isArray(bi.guide)&&bi.guide.length?`<details class="desc-b"><summary>裏印で年代・産地を見る</summary><dl class="desc-dl guide">${bi.guide.map(g=>Array.isArray(g)?`<dt>${esc(g[0])}</dt><dd>${esc(g[1])}</dd>`:'').join('')}</dl><p class="desc-note">目安です。年代は他の特徴（形・柄番号・状態）と合わせて判断してください。</p></details>`:''}
     ${(si.src||[]).length?`<p class="desc-src">出典：${si.src.map((u,k)=>/^https:\/\//.test(u)?`<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${k+1}</a>`:'').join(' ')}</p>`:''}
   </section>`;
 }

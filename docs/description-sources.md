@@ -1,23 +1,24 @@
 # 説明文・追記データの出典一覧
 
-- 歴史・年代・由来・英語名・柄コード・素材・技法・デザイナー・製造状況は、下の出典で確認したものだけ
+- 歴史・年代・由来・英語名・柄コード・素材・技法・デザイナー・製造状況・裏印は、下の出典で確認したものだけ
 - 空欄は「確認できなかった」の意味。推測では埋めていない
 - 出典のないシリーズの説明は、写真から読み取れる色・図柄だけ
 - 英語版は日本語版と同じ内容（事実を足していない）
+- 2026-12-26 に全出典を開き直して監査し、出典の範囲を超えた記述を修正
 
 ## ブランド
-- ウェッジウッド（英国）：https://en.wikipedia.org/wiki/Wedgwood / https://www.wedgwood.com/en-be/welcometowedgwood / https://www.potteriesauctions.com/?p=25846 / https://thepotteries.org/mark/w/wedgwoodj.html
+- ウェッジウッド（英国）：https://en.wikipedia.org/wiki/Wedgwood / https://www.wedgwood.com/en-be/welcometowedgwood / https://www.potteriesauctions.com/?p=25846 / https://thepotteries.org/mark/w/wedgwoodj.html / https://www.collectorsweekly.com/china-and-dinnerware/wedgwood / https://thepotteries.org/identify/indeterminate_branding.htm / https://antique-marks.com/wedgwood-marks.html
 - ヘレンド（ハンガリー）：https://en.wikipedia.org/wiki/Herend_Porcelain / https://theoldstuff.com/en/porcelain-marks/category/224-herend-marks / https://herend.ca/2018/11/17/herend-code-system-guide
 - マイセン（ドイツ）：https://en.wikipedia.org/wiki/Meissen_porcelain / https://bijutsutecho.com/magazine/news/report/31294?page=2 / https://www.meissen.com/zwiebelmuster-en
 - ロイヤルコペンハーゲン（デンマーク）：https://www.royalcopenhagen.com/en-us/250-years/our-story / https://en.wikipedia.org/wiki/Royal_Copenhagen / https://www.royalcopenhagen.com/en-gb/stories/our-history/the-three-blue-waves / https://www.royalcopenhagen.com/en-si/our-legacy/our-history/the-three-blue-waves
 - 大倉陶園（日本）：https://bijutsutecho.com/exhibitions/5250 / https://www.nact.jp/artcommons/user/detail/40362 / https://www.gvm.com.tw/article/11824
-- ティファニー（米国）：https://www.tiffany.com/about/our-history/
+- ティファニー（米国）：https://www.tiffany.com/about/our-history/ / https://press.tiffany.com/our-story/tiffanys-legacy-pioneer-of-american-luxury
 
 ## シリーズ（出典あり）
 - WW ユーランダーパウダーブルー（en・material）：https://artmuseum.bowdoin.edu/objects-1/info/45418 / https://www.chinasearch.co.uk/wedgwood/ulander---powder-blue / https://www.replacements.com/china-wedgwood-ulander-powder-pale-blue-leigh-shape-footed-cup/p/76930191
 - WW ユーランダーパウダールビー（説明文の事実）：https://artmuseum.bowdoin.edu/objects-1/info/45418
 - WW ユーランダーパウダーターコイズ（en・status）：https://artmuseum.bowdoin.edu/objects-1/info/45418 / https://www.chinasearch.co.uk/wedgwood-ulander---powder-turquoise-teacup-213201
-- WW フロレンティーンターコイズ（en・code・material・technique・designer・status）：https://www.wedgwood.com/pages/behind-the-pattern-florentine / https://collections.vam.ac.uk/item/O1786627 / https://www.potteriesauctions.com/?p=25846 / https://www.wedgwood.com/en-ae/collections/all-collections/florentine-turquoise
+- WW フロレンティーンターコイズ（en・code・material・designer・status）：https://www.wedgwood.com/pages/behind-the-pattern-florentine / https://collections.vam.ac.uk/item/O1786627 / https://www.potteriesauctions.com/?p=25846 / https://www.wedgwood.com/en-ae/collections/all-collections/florentine-turquoise
 - WW コロンビアセージグリーン（en・designer）：https://www.wedgwood.com/en-gb/collections/prestige/gold-columbia / https://mrpottery.co.uk/collections/wedgwood-columbia-black
 - WW コロンビアエナメル（en・code・designer）：https://www.wedgwood.com/en-gb/collections/prestige/gold-columbia / https://mrpottery.co.uk/collections/wedgwood-columbia-black / https://mrpottery.co.uk/collections/wedgwood-columbia-enamelled-w595
 - WW コロンビアパウダールビー（en・designer）：https://www.wedgwood.com/en-gb/collections/prestige/gold-columbia / https://mrpottery.co.uk/collections/wedgwood-columbia-black
@@ -32,22 +33,22 @@
 - WW アレクサンドラ（en）：https://issuu.com/azayboutique/docs/catalog_wedgwood_2016
 - WW ペルシア（en・material・status）：https://www.replacements.com/china-wedgwood-persia-newer-1997-mug/p/11526851 / https://www.chairish.com/product/35353899/1990s-wedgwood-persia-plate-set-3pcs
 - WW シルバートンキン（en・material・technique・status）：https://www.wedgwood.com/en-fr/christmas/christmas-tableware/all-christmas-tableware/silver-tonquin-plate-273cm-1080893 / https://www.johnlewis.com/wedgwood-silver-tonquin-bone-china-dinner-plate-27cm/p114087520
-- WW ジャスパーダンシングアワー（en・material・designer）：https://collections.vam.ac.uk/item/O1745748/plaque-john-flaxman/
+- WW ジャスパーダンシングアワー（en・material・designer）：https://collections.vam.ac.uk/item/O1745748/plaque-john-flaxman/ / https://en.wikipedia.org/wiki/Jasperware
 - WW トンキン（en）：https://harrods.com/en-ae/p/wedgwood-festive-mug-000000000007654079
 - WW パラディアン（en）：https://issuu.com/azayboutique/docs/catalog_wedgwood_2016
-- WW クタニクレーン（en）：https://www.wedgwood.com/en-es/collections/all-collections/fortune / https://mrpottery.co.uk/collections/wedgwood-kutani-crane-brown-trim
+- WW クタニクレーン（en）：https://mrpottery.co.uk/collections/wedgwood-kutani-crane-brown-trim
 - WW ワンダーラスト（en・material）：https://www.chinasearch.co.uk/wedgwood / https://Dillards.com/p/wedgwood-by-waterford-wonderlust-collection-sapphire-garden-teacup--saucer/514774351
-- WW ブラックバサルト（en・material）：https://www.moma.org/collection/works/91975 / https://thepotteries.org/types/terra_cotta.htm
-- WW ジャスパー（en・material）：https://collections.vam.ac.uk/item/O1745748/plaque-john-flaxman/
-- WW レディーテンプルタウン（material）：https://collections.vam.ac.uk/item/O1745748/plaque-john-flaxman/
+- WW ブラックバサルト（en・material）：https://thepotteries.org/types/terra_cotta.htm
+- WW ジャスパー（en・material）：https://collections.vam.ac.uk/item/O1745748/plaque-john-flaxman/ / https://en.wikipedia.org/wiki/Jasperware
+- WW レディーテンプルタウン（material）：https://collections.vam.ac.uk/item/O1745748/plaque-john-flaxman/ / https://en.wikipedia.org/wiki/Jasperware
 - WW ブルーバード（en）：https://issuu.com/azayboutique/docs/catalog_wedgwood_2016
 - OK 岡染ボタン（説明文の事実）：https://www.kanaloco.jp/news/life/entry-173313.html
 - TF ブルーリボン（説明文の事実）：https://www.tiffany.com/about/our-history/ / https://precious.jp/articles/-/15048?page=3
 - TF ショッピングバッグ（説明文の事実）：https://www.tiffany.com/about/our-history/ / https://precious.jp/articles/-/15048?page=3
 - TF アベニュー（説明文の事実）：https://www.tiffany.com/about/our-history/ / https://precious.jp/articles/-/15048?page=3
 - TF ブルーボックス（en）：https://www.tiffany.com/about/our-history/ / https://precious.jp/articles/-/15048?page=3
-- RC ブルーフルーテッド（en・technique・status）：https://www.royalcopenhagen.com/en-us/our-legacy/history/collections-timeline / https://www.royalcopenhagen.com/en-ch/inspirations/guides-and-inspiration/iconic-patterns / https://www.royalcopenhagen.com/en-us/250-years/our-story / https://www.royalcopenhagen.com/en-gb/stories/our-history/the-three-blue-waves
-- RC グリーンフルーテッド（説明文の事実）：https://www.royalcopenhagen.com/en-us/our-legacy/history/collections-timeline / https://www.royalcopenhagen.com/en-ch/inspirations/guides-and-inspiration/iconic-patterns
+- RC ブルーフルーテッド（en・technique・status）：https://en.wikipedia.org/wiki/Royal_Copenhagen / https://www.royalcopenhagen.com/en-us/250-years/our-story / https://www.royalcopenhagen.com/en-gb/stories/our-history/the-three-blue-waves
+- RC グリーンフルーテッド（説明文の事実）：https://en.wikipedia.org/wiki/Royal_Copenhagen
 - RC ブルーパルメッテ（en・technique・status）：https://www.royalcopenhagen.com/Series/BluePalmette/c/BluePalmette / https://www.royalcopenhagen.com/en-ie/sale/offers/the-last-of-their-kind/blue-palmette-dish-16-cm-1057090
 - RC ビングオーグレンダール（en）：https://en.wikipedia.org/wiki/Bing_%26_Gr%C3%B8ndahl
 - HE アポニー（en・code）：https://herend.ca/2020/06/03/story-of-chinese-bouquet-apponyi-decor / https://library.hungaricana.hu/en/view/SZAK_VEND_Sk_2009_1_Utas/?pg=103 / https://www.herendexperts.com/?p=11382 / https://www.1stdibs.com/buy/herend-chinese-bouquet-green
