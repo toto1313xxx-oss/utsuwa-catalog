@@ -94,6 +94,7 @@ async function supaApi(){
     async deleteItem(id){ chk(await sb.from('items').delete().eq('id',id)); },
     async saveSeries(s){
       const row = { brand_id:s.brand_id, name:s.name, memo:s.memo, hero_photo:s.hero_photo, sort:s.sort ?? 0 };
+      if(hasDesc()) row.description = s.description || '';   // 説明文の列がある時だけ送る（未移行のDBでも保存が失敗しない）
       if(s.id) return chk(await sb.from('series').update(row).eq('id',s.id).select().single());
       return chk(await sb.from('series').insert(row).select().single());
     },
@@ -147,6 +148,55 @@ async function render(){
   if(a==='edit' && b==='i') return editItem(c);
   if(a==='edit' && b==='s') return editSeries(c);
   return viewCatalog();
+}
+
+/* ---------- 商品説明 ---------- */
+const hasDesc = () => MOCK || state.series.some(x=>Object.prototype.hasOwnProperty.call(x,'description'));
+const CONDS = ['新品、未使用','未使用に近い','目立った傷や汚れなし','やや傷や汚れあり','傷や汚れあり','全体的に状態が悪い'];   // メルカリの「商品の状態」と同じ区分
+const ACCS = ['なし','共箱','箱（共箱以外）'];
+function descBlock(s){   // シリーズ紹介＋ブランド紹介（カタログ表示用）
+  const b=brandById(s?.brand_id); const sd=s?.description||'', bd=b?.intro||'';
+  if(!sd && !bd) return '';
+  return `<section class="desc">${sd?`<p class="desc-s">${esc(sd)}</p>`:''}${bd?`<details class="desc-b"><summary>${esc(b.title||b.name)}について</summary><p>${esc(bd)}</p></details>`:''}</section>`;
+}
+function listingText(it, cond, acc, note){
+  const s=seriesById(it.series_id), b=brandById(s?.brand_id);
+  const L=[];
+  if(s?.description) L.push(s.description);
+  if(b?.intro) L.push(b.intro);
+  const spec=[];
+  spec.push(`【ブランド】${b?.title||b?.name||''}`);
+  spec.push(`【シリーズ】${s?.name||''}`);
+  spec.push(`【品目】${it.category||''}`);
+  if(it.spec) spec.push(`【サイズ・仕様】${it.spec}`);
+  spec.push(`【状態】${cond||''}`);
+  spec.push(`【付属品】${acc||''}`);
+  return [L.join('\n\n'), '━━━━━━━━━━', spec.join('\n'), note?.trim()?'\n'+note.trim():''].filter(Boolean).join('\n\n').replace(/\n{3,}/g,'\n\n');
+}
+function listingTitle(it){ const s=seriesById(it.series_id), b=brandById(s?.brand_id); return [b?.name, s?.name, it.category, it.spec].filter(Boolean).join(' ').slice(0,40); }   // メルカリの商品名は40文字まで
+async function copyText(t){
+  try{ await navigator.clipboard.writeText(t); return true; }
+  catch(e){ const ta=document.createElement('textarea'); ta.value=t; ta.style.cssText='position:fixed;top:-1000px'; document.body.appendChild(ta); ta.select(); let ok=false; try{ ok=document.execCommand('copy'); }catch(_){} ta.remove(); return ok; }
+}
+function listingHtml(it){
+  const hasBox=/共箱/.test(it.memo||'');
+  return `<section class="listing" id="lst">
+    <h3>出品用の説明文</h3>
+    <div class="lst-row"><label>商品の状態</label><select id="lcond"><option value="">選んでください</option>${CONDS.map(c=>`<option>${c}</option>`).join('')}</select></div>
+    <div class="lst-row"><label>付属品</label><select id="lacc"><option value="">選んでください</option>${ACCS.map(a=>`<option ${hasBox&&a==='共箱'?'selected':''}>${a}</option>`).join('')}</select></div>
+    <div class="lst-row col"><label>補足（傷の位置など・任意）</label><textarea id="lnote" rows="2" placeholder="例：ソーサー裏に小さな擦れあり"></textarea></div>
+    <div class="lst-prev"><div class="lst-t" id="ltitle"></div><pre id="lprev"></pre></div>
+    <div class="lst-btns"><button type="button" class="btn ghost" id="lct">商品名をコピー</button><button type="button" class="btn" id="lcd" disabled>説明文をコピー</button></div>
+    <p class="lst-help" id="lhelp">状態と付属品を選ぶとコピーできます。実物を確かめてから選んでください。</p>
+  </section>`;
+}
+function bindListing(it){
+  const $=id=>document.getElementById(id); if(!$('lst')) return;
+  const upd=()=>{ const c=$('lcond').value, a=$('lacc').value; $('ltitle').textContent=listingTitle(it); $('lprev').textContent=listingText(it,c||'（未選択）',a||'（未選択）',$('lnote').value); $('lcd').disabled=!(c&&a); $('lhelp').hidden=!!(c&&a); };
+  ['lcond','lacc'].forEach(k=>$(k).onchange=upd); $('lnote').oninput=upd; upd();
+  const done=(b,ok,lab)=>{ b.textContent=ok?'コピーしました':'コピーできませんでした'; setTimeout(()=>b.textContent=lab,1600); };
+  $('lct').onclick=async()=>done($('lct'),await copyText(listingTitle(it)),'商品名をコピー');
+  $('lcd').onclick=async()=>{ if($('lcd').disabled) return; done($('lcd'),await copyText(listingText(it,$('lcond').value,$('lacc').value,$('lnote').value)),'説明文をコピー'); };
 }
 
 /* ---------- search helpers ---------- */
@@ -383,6 +433,7 @@ function viewSeries(id){
       <div class="stats num"><span>${items.length} 品目</span><span>在庫 計 ${stock}</span></div>
       ${s.memo?`<span class="memo">${esc(s.memo)}</span>`:''}
     </div>
+    ${descBlock(s)}
     ${Object.keys(groups).length>1?`<nav class="catnav">${Object.keys(groups).sort((a,b)=>catOrder(a)-catOrder(b)).map((c,k)=>`<button data-jump="c${k}">${esc(c)}<span class="num">${groups[c].length}</span></button>`).join('')}</nav>`:''}
     ${Object.keys(groups).sort((a,b)=>catOrder(a)-catOrder(b)).map((c,k)=>`
       <section class="cat" id="c${k}"><h2>${esc(c)}</h2><div class="rows">${groups[c].map(it=>rowHtml(it)).join('')}</div></section>`).join('') || '<div class="empty-state"><b>品目がありません</b>右上の＋から追加できます</div>'}
@@ -468,6 +519,8 @@ function viewItem(id){
     </div>
     <div class="stockcard"><i>在庫</i>${stepHtml(it,true)}</div>
     ${it.memo?`<div class="note">${esc(it.memo)}</div>`:''}
+    ${descBlock(s)}
+    ${listingHtml(it)}
     <div class="hist"><h3>在庫の履歴</h3><div id="hist"><div class="muted">読み込み中…</div></div></div>
   </main>`;
   document.getElementById('bk').onclick=()=>go('/s/'+it.series_id);
@@ -475,7 +528,7 @@ function viewItem(id){
   document.getElementById('ed').onclick=()=>go('/edit/i/'+id);
   const gal=document.getElementById('gal');
   gal.addEventListener('scroll',()=>{ const k=Math.round(gal.scrollLeft/gal.clientWidth); document.querySelectorAll('.dots span').forEach((d,j)=>d.classList.toggle('on',j===k)); },{passive:true});
-  bindRows(); loadHist(id);
+  bindRows(); bindListing(it); loadHist(id);
 }
 async function loadHist(id){
   const el=document.getElementById('hist'); if(!el) return;
@@ -584,6 +637,7 @@ function editSeries(id){
     </div>
     <div class="field"><label>シリーズ名</label><input name="name" required value="${esc(s.name)}"></div>
     <div class="field"><label>メモ（アンティーク等・タイルに表示）</label><input name="memo" value="${esc(s.memo)}"></div>
+    ${hasDesc()?`<div class="field"><label>シリーズの説明文（カタログ・出品文に使います）</label><textarea name="description" rows="5">${esc(s.description||'')}</textarea></div>`:''}
     <div class="sec">表紙写真</div>
     <div class="phgrid" id="hero"></div>
     <div class="actions">
@@ -613,6 +667,7 @@ function editSeries(id){
         const b = await api.saveBrand({ name, code, sort: state.brands.length+1 }); bid=b.id;
       }
       Object.assign(s,{ brand_id:+bid, name:fd.get('name').trim(), memo:fd.get('memo').trim() });
+      if(hasDesc()) s.description=(fd.get('description')||'').trim();
       if(isNew) s.sort = Math.max(0,...state.series.map(x=>x.sort||0))+1;
       const saved = await api.saveSeries(s);
       await reload(); state.brand = saved.brand_id; toast('保存しました'); location.replace('#/s/'+saved.id);

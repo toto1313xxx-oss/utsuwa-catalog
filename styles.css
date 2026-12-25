@@ -403,3 +403,29 @@ body.showtop .totop{opacity:1;transform:none;pointer-events:auto}
 @media (prefers-reduced-motion:reduce){.totop{transition:none}}
 .catnav button{height:36px;border-radius:18px}.catnav button span{color:var(--goldtx)}
 main{padding-bottom:calc(88px + var(--safe-b))}  /* 最後の行が右下のボタンに隠れないよう余白 */
+
+/* ---- 商品説明（カタログ文・出品用説明文） ---- */
+.desc{margin:16px 4px 4px;padding:16px 18px;background:var(--paper);border-radius:var(--r);border:1px solid var(--line)}
+.desc-s{margin:0;font-family:var(--serif);font-size:14.5px;line-height:1.95;color:var(--ink);letter-spacing:.02em}
+.desc-b{margin-top:12px;border-top:1px solid var(--line);padding-top:10px}
+.desc-b summary{cursor:pointer;font-size:12.5px;color:var(--goldtx);letter-spacing:.08em;list-style:none;display:flex;align-items:center;gap:6px;min-height:32px}
+.desc-b summary::-webkit-details-marker{display:none}
+.desc-b summary::before{content:"＋";font-size:12px}
+.desc-b[open] summary::before{content:"－"}
+.desc-b p{margin:6px 0 0;font-size:13px;line-height:1.85;color:var(--ink2)}
+.listing{margin-top:18px;padding:16px;background:var(--paper);border-radius:var(--r);border:1px solid var(--line)}
+.listing h3{margin:0 0 10px;font-family:var(--serif);font-size:15px;letter-spacing:.12em}
+.lst-row{display:flex;align-items:center;gap:10px;margin:8px 0}
+.lst-row label{flex:none;width:6.5em;font-size:12.5px;color:var(--ink2)}
+.lst-row select{flex:1;min-width:0;height:40px;border-radius:10px;border:1px solid var(--line);background:#fff;padding:0 10px}
+.lst-row.col{flex-direction:column;align-items:stretch;gap:4px}
+.lst-row.col label{width:auto}
+.lst-row textarea{border-radius:10px;border:1px solid var(--line);background:#fff;padding:8px 10px;resize:vertical;min-height:52px}
+.lst-prev{margin-top:10px;border-radius:10px;background:var(--bg);padding:10px 12px;max-height:260px;overflow:auto}
+.lst-t{font-weight:700;font-size:13px;margin-bottom:6px;color:var(--ink)}
+.lst-prev pre{margin:0;white-space:pre-wrap;word-break:break-word;font:12.5px/1.75 var(--sans);color:var(--ink2)}
+.lst-btns{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
+.lst-btns .btn{flex:1;min-width:140px;height:44px}
+.btn.ghost{background:transparent;color:var(--navy);border:1px solid var(--navy)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.lst-help{margin:8px 0 0;font-size:12px;color:var(--mute)}
