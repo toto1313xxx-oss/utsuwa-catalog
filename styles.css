@@ -354,3 +354,19 @@ main{padding-bottom:40px}
 .login .sub{letter-spacing:.3em}
 .band .brandmark{align-items:flex-start}
 .band .fude{height:clamp(34px,10.5vw,46px);margin-left:-2px}
+/* 伏見堂：金の縁取り＋発光 */
+.fude{fill:url(#fudeGold);stroke:#FFF1CC;stroke-width:7;stroke-linejoin:round;paint-order:stroke;
+  filter:drop-shadow(0 0 1.5px rgba(255,236,190,.95)) drop-shadow(0 0 7px rgba(232,196,120,.55)) drop-shadow(0 0 18px rgba(201,154,82,.35))}
+.login .fude.big{fill:url(#fudeSheen);stroke-width:6;
+  filter:drop-shadow(0 0 2px rgba(255,240,200,.95)) drop-shadow(0 0 12px rgba(232,196,120,.6)) drop-shadow(0 0 32px rgba(201,154,82,.4))}
+@media (prefers-reduced-motion:reduce){.login .fude.big{fill:url(#fudeGold)}}
+/* ログイン：キーボードに隠れない位置へ */
+.login{justify-content:flex-start;padding-top:calc(env(safe-area-inset-top) + clamp(36px,8vh,80px))}
+.login .fude.big{height:clamp(64px,20vw,92px);margin-bottom:10px}
+.login .ornament{margin:12px auto 20px}
+.band .brandmark{overflow:visible}
+.band .brandmark small{max-width:58vw}
+.fude{overflow:visible}
+.band .brandmark{min-width:0;flex:1}
+.band .brandmark small{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block}
+@media(max-width:360px){.band .brandmark small{letter-spacing:.12em}}
