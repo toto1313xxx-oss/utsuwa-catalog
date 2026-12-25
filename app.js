@@ -13,6 +13,8 @@ const ICON = {
   plus:'<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
   cam:'<svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>',
   refresh:'<svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6"/></svg>',
+  toc:'<svg viewBox="0 0 24 24"><path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h11M9 8h6"/></svg>',
+  sort:'<svg viewBox="0 0 24 24"><path d="M7 4v16M3 16l4 4 4-4M17 20V4M13 8l4-4 4 4"/></svg>',
   menu:'<svg viewBox="0 0 24 24"><path d="M5 7h14M5 12h14M5 17h14"/></svg>',
 };
 function ask(msg, okLabel='削除する', danger=true){
@@ -35,7 +37,7 @@ function photoUrl(p){
 const bg = p => { const u=photoUrl(p); return u ? `style="background-image:url('${u.replace(/'/g,'%27')}')"` : ''; };
 
 /* ---------- data layer ---------- */
-const state = { brands:[], series:[], items:[], brand:null, q:'', cat:'', onlyStock:false, onlyCheck:false, loaded:false };
+const state = { brands:[], series:[], items:[], brand:null, q:'', cat:'', onlyStock:false, onlyCheck:false, sort:'kana', loaded:false };
 let api;
 
 function mockApi(){
@@ -130,17 +132,6 @@ const brandById = id => state.brands.find(b=>b.id===id);
 const itemsOf = sid => state.items.filter(i=>i.series_id===sid).sort((a,b)=>(a.sort-b.sort)||String(a.code).localeCompare(b.code));
 const itemTitle = it => it.spec ? `${it.category}　${it.spec}` : it.category;
 const heroOf = s => s.hero_photo || itemsOf(s.id).find(i=>i.photos?.length)?.photos[0] || '';
-function matches(it){
-  if(state.cat && it.category!==state.cat) return false;
-  if(state.onlyStock && !(it.stock>0)) return false;
-  if(state.onlyCheck && !it.needs_check) return false;
-  if(state.q){
-    const s = seriesById(it.series_id);
-    const hay = [s?.name, it.category, it.spec, it.code, it.memo].join(' ').toLowerCase();
-    return state.q.toLowerCase().split(/\s+/).filter(Boolean).every(w=>hay.includes(w));
-  }
-  return true;
-}
 
 /* ---------- router ---------- */
 const go = h => { location.hash = h; };
@@ -158,65 +149,144 @@ async function render(){
   return viewCatalog();
 }
 
+/* ---------- search helpers ---------- */
+const norm = t => String(t??'').normalize('NFKC').toLowerCase().replace(/[\u3041-\u3096]/g, c=>String.fromCharCode(c.charCodeAt(0)+0x60)).replace(/[\s・･\-ー－]/g, m=>m===' '||m==='\u3000'?' ':'');
+const KANA_ROWS=[['ア','アイウエオ'],['カ','カキクケコ'],['サ','サシスセソ'],['タ','タチツテト'],['ナ','ナニヌネノ'],['ハ','ハヒフヘホ'],['マ','マミムメモ'],['ヤ','ヤユヨ'],['ラ','ラリルレロ'],['ワ','ワヲン']];
+const SMALL={'ァ':'ア','ィ':'イ','ゥ':'ウ','ェ':'エ','ォ':'オ','ッ':'ツ','ャ':'ヤ','ュ':'ユ','ョ':'ヨ','ヴ':'ウ'};
+function kanaRow(name){
+  let c = String(name||'').normalize('NFKC').charAt(0);
+  c = c.replace(/[\u3041-\u3096]/, x=>String.fromCharCode(x.charCodeAt(0)+0x60));
+  c = SMALL[c] || c.normalize('NFD').charAt(0);
+  const r = KANA_ROWS.find(([,cs])=>cs.includes(c));
+  return r ? r[0] : (/[a-z]/i.test(c) ? 'A-Z' : '他');
+}
+const ROW_ORDER=[...KANA_ROWS.map(r=>r[0]),'A-Z','他'];
+const jaSort=(a,b)=>String(a).localeCompare(String(b),'ja');
+function itemHay(it){ const s=seriesById(it.series_id); return norm([s?.name,it.category,it.spec,it.code,it.memo,it.buy,it.sell].join(' ')); }
+function matches(it){
+  if(state.cat && it.category!==state.cat) return false;
+  if(state.onlyStock && !(it.stock>0)) return false;
+  if(state.onlyCheck && !it.needs_check) return false;
+  if(state.q){ const h=itemHay(it); return norm(state.q).split(/\s+/).filter(Boolean).every(w=>h.includes(w)); }
+  return true;
+}
+function loadPref(){ try{ state.sort = localStorage.getItem('tw_sort') || 'kana'; }catch(e){ state.sort='kana'; } }
+function savePref(){ try{ localStorage.setItem('tw_sort', state.sort); }catch(e){} }
+const SORTS=[['kana','五十音'],['order','登録順'],['sell','売値の高い順'],['stock','在庫の多い順']];
+
 /* ---------- catalog ---------- */
 function viewCatalog(){
-  const brandSeries = state.series.filter(s=>s.brand_id===state.brand);
-  const sids = new Set(brandSeries.map(s=>s.id));
-  const brandItems = state.items.filter(i=>sids.has(i.series_id));
-  const cats = [...new Set(brandItems.map(i=>i.category))].sort((x,y)=>catOrder(x)-catOrder(y));
-  const filtering = state.q || state.cat || state.onlyStock || state.onlyCheck;
-  const tiles = brandSeries.map(s=>{
-    const all = itemsOf(s.id), hit = all.filter(matches);
-    return { s, all, hit };
-  }).filter(t => !filtering || t.hit.length || (state.q && !state.cat && !state.onlyStock && !state.onlyCheck && t.s.name.toLowerCase().includes(state.q.toLowerCase())));
-  const totalStock = brandItems.reduce((a,i)=>a+(i.stock||0),0);
-  const checkN = brandItems.filter(i=>i.needs_check).length;
+  const checkN = state.items.filter(i=>i.needs_check && seriesById(i.series_id)?.brand_id===state.brand).length;
   $app.innerHTML = `
   <header class="bar band">
     <div class="bar-row">
       <div class="crest" aria-hidden="true">器</div>
       <div class="brandmark">Catalogue<small>買値・売値・在庫</small></div>
-      <button class="iconbtn" id="refresh" aria-label="再読み込み">${ICON.refresh}</button>
+      <button class="iconbtn" id="toc" aria-label="目次">${ICON.toc}</button>
       <button class="iconbtn" id="menu" aria-label="メニュー">${ICON.menu}</button>
     </div>
     ${state.brands.length>1 ? `<div class="tabs">${state.brands.map(b=>`<button class="tab ${b.id===state.brand?'on':''}" data-brand="${b.id}">${esc(b.name)}</button>`).join('')}</div>` : ''}
   </header>
   <div class="filters">
-    <div class="search">${ICON.search}<input id="q" type="search" placeholder="シリーズ名・品目・サイズで検索" value="${esc(state.q)}" autocomplete="off"></div>
-    <div class="chips">
-      <button class="chip ${!state.cat?'on':''}" data-cat="">すべて</button>
-      ${cats.map(c=>`<button class="chip ${state.cat===c?'on':''}" data-cat="${esc(c)}">${esc(c)}</button>`).join('')}
-      <button class="chip gold ${state.onlyStock?'on':''}" data-toggle="onlyStock">在庫あり</button>
-      ${checkN?`<button class="chip gold ${state.onlyCheck?'on':''}" data-toggle="onlyCheck">要確認 ${checkN}</button>`:''}
-    </div>
+    <div class="search">${ICON.search}<input id="q" type="search" enterkeyhint="search" placeholder="シリーズ・品目・サイズ・番号・金額" value="${esc(state.q)}" autocomplete="off"><button class="clear" id="qc" aria-label="検索をクリア" ${state.q?'':'hidden'}>×</button></div>
+    <div class="chips" id="chips"></div>
   </div>
-  <main>
-    <div class="summary"><span>${esc(brandById(state.brand)?.name||'')}　${tiles.length} シリーズ</span><span class="num">在庫 計 ${totalStock}</span></div>
-    ${tiles.length ? `<div class="grid">${tiles.map(tileHtml).join('')}</div>` :
-      `<div class="empty-state"><b>見つかりません</b>検索語や絞り込みを変えてください</div>`}
-  </main>
+  <main id="results"></main>
   <button class="fab" id="add" aria-label="追加">${ICON.plus}</button>`;
-  const q = document.getElementById('q');
-  q.addEventListener('input', e=>{ state.q=e.target.value; const pos=e.target.selectionStart; viewCatalog(); const n=document.getElementById('q'); n.focus(); n.setSelectionRange(pos,pos); });
-  $app.querySelectorAll('[data-cat]').forEach(b=>b.onclick=()=>{ state.cat=b.dataset.cat; viewCatalog(); });
-  $app.querySelectorAll('[data-toggle]').forEach(b=>b.onclick=()=>{ state[b.dataset.toggle]=!state[b.dataset.toggle]; viewCatalog(); });
+  const q=document.getElementById('q'), qc=document.getElementById('qc');
+  q.addEventListener('input', ()=>{ state.q=q.value; qc.hidden=!state.q; drawResults(); });
+  q.addEventListener('keydown', e=>{ if(e.key==='Enter') q.blur(); });
+  qc.onclick=()=>{ state.q=''; q.value=''; qc.hidden=true; drawResults(); q.focus(); };
   $app.querySelectorAll('[data-brand]').forEach(b=>b.onclick=()=>{ state.brand=+b.dataset.brand; state.cat=''; viewCatalog(); });
-  $app.querySelectorAll('[data-series]').forEach(b=>b.onclick=()=>go('/s/'+b.dataset.series));
-  document.getElementById('refresh').onclick=async()=>{ await safe(reload); viewCatalog(); toast('最新の状態にしました'); };
+  document.getElementById('toc').onclick=openToc;
   document.getElementById('menu').onclick=menu;
   document.getElementById('add').onclick=addMenu;
+  drawResults(checkN);
 }
-function tileHtml({s,all,hit}){
+function drawChips(){
+  const sids=new Set(state.series.filter(s=>s.brand_id===state.brand).map(s=>s.id));
+  const items=state.items.filter(i=>sids.has(i.series_id));
+  const cats=[...new Set(items.map(i=>i.category))].sort((x,y)=>catOrder(x)-catOrder(y)||jaSort(x,y));
+  const checkN=items.filter(i=>i.needs_check).length;
+  const el=document.getElementById('chips');
+  el.innerHTML = `
+    <label class="chip sortchip">${ICON.sort}<select id="sort" aria-label="並び順">${SORTS.map(([k,l])=>`<option value="${k}" ${state.sort===k?'selected':''}>${l}</option>`).join('')}</select></label>
+    <button class="chip ${!state.cat?'on':''}" data-cat="">すべて</button>
+    ${cats.map(c=>`<button class="chip ${state.cat===c?'on':''}" data-cat="${esc(c)}">${esc(c)}</button>`).join('')}
+    <button class="chip gold ${state.onlyStock?'on':''}" data-toggle="onlyStock">在庫あり</button>
+    ${checkN?`<button class="chip gold ${state.onlyCheck?'on':''}" data-toggle="onlyCheck">要確認 ${checkN}</button>`:''}`;
+  el.querySelectorAll('[data-cat]').forEach(b=>b.onclick=()=>{ state.cat=b.dataset.cat; drawResults(); });
+  el.querySelectorAll('[data-toggle]').forEach(b=>b.onclick=()=>{ state[b.dataset.toggle]=!state[b.dataset.toggle]; drawResults(); });
+  document.getElementById('sort').onchange=e=>{ state.sort=e.target.value; savePref(); drawResults(); };
+}
+function sortedTiles(tiles){
+  const sum=(t,f)=>t.all.reduce((a,i)=>a+(f(i)||0),0);
+  const by={
+    kana:(a,b)=>jaSort(a.s.name,b.s.name),
+    order:(a,b)=>(a.s.sort-b.s.sort),
+    sell:(a,b)=>Math.max(0,...b.show.map(i=>i.sell))-Math.max(0,...a.show.map(i=>i.sell)),
+    stock:(a,b)=>sum(b,i=>i.stock)-sum(a,i=>i.stock),
+  }[state.sort]||((a,b)=>0);
+  return tiles.sort(by);
+}
+function drawResults(){
+  drawChips();
+  const brandSeries = state.series.filter(s=>s.brand_id===state.brand);
+  const sids = new Set(brandSeries.map(s=>s.id));
+  const brandItems = state.items.filter(i=>sids.has(i.series_id));
+  const filtering = !!(state.q || state.cat || state.onlyStock || state.onlyCheck);
+  const nq = norm(state.q);
+  let tiles = brandSeries.map(s=>{ const all=itemsOf(s.id), hit=all.filter(matches); return { s, all, hit, show: filtering?hit:all }; })
+    .filter(t => !filtering || t.hit.length || (state.q && !state.cat && !state.onlyStock && !state.onlyCheck && norm(t.s.name).includes(nq)));
+  tiles = sortedTiles(tiles);
+  const hits = filtering ? brandItems.filter(matches) : [];
+  if(state.sort==='sell') hits.sort((a,b)=>b.sell-a.sell); else if(state.sort==='stock') hits.sort((a,b)=>(b.stock||0)-(a.stock||0)); else hits.sort((a,b)=>jaSort(seriesById(a.series_id).name,seriesById(b.series_id).name)||a.sort-b.sort);
+  const totalStock = brandItems.reduce((a,i)=>a+(i.stock||0),0);
+  let grid='';
+  if(state.sort==='kana' && !filtering){
+    const groups={}; tiles.forEach(t=>(groups[kanaRow(t.s.name)] ||= []).push(t));
+    grid = ROW_ORDER.filter(r=>groups[r]).map(r=>`<section class="kgroup" id="k-${r}"><h3 class="khead"><span>${r}</span></h3><div class="grid">${groups[r].map(tileHtml).join('')}</div></section>`).join('');
+  } else grid = tiles.length ? `<div class="grid">${tiles.map(tileHtml).join('')}</div>` : '';
+  const main=document.getElementById('results');
+  main.innerHTML = `
+    <div class="summary"><span>${esc(brandById(state.brand)?.name||'')}　${tiles.length} シリーズ${filtering?`・${hits.length} 品目`:''}</span><span class="num">在庫 計 ${totalStock}</span></div>
+    ${filtering && hits.length ? `<section class="hitsec"><h3 class="sechead">品目 <b class="num">${hits.length}</b></h3><div class="rows">${hits.slice(0,60).map(it=>rowHtml(it,true)).join('')}</div>${hits.length>60?`<p class="hint" style="text-align:center">先頭60件を表示。条件を足して絞り込めます</p>`:''}</section>
+      ${tiles.length?'<h3 class="sechead">シリーズ</h3>':''}` : ''}
+    ${grid || (!hits.length ? `<div class="empty-state"><b>見つかりません</b>ひらがな・カタカナ・数字どれでも探せます</div>` : '')}
+    ${state.sort==='kana' && !filtering ? `<nav class="krail" aria-label="五十音">${ROW_ORDER.filter(r=>main.ownerDocument && tiles.some(t=>kanaRow(t.s.name)===r)).map(r=>`<a href="#" data-k="${r}">${r}</a>`).join('')}</nav>`:''}`;
+  main.querySelectorAll('[data-series]').forEach(b=>b.onclick=()=>go('/s/'+b.dataset.series));
+  main.querySelectorAll('[data-k]').forEach(a=>a.onclick=e=>{ e.preventDefault(); scrollToEl(document.getElementById('k-'+a.dataset.k)); });
+  bindRows();
+}
+function scrollToEl(el){ if(!el) return; const top=el.getBoundingClientRect().top+window.scrollY-(document.querySelector('.filters')?.offsetHeight||0)-8; window.scrollTo({top,behavior:'smooth'}); }
+
+/* ---------- table of contents ---------- */
+function openToc(){
+  const brandSeries=state.series.filter(s=>s.brand_id===state.brand).sort((a,b)=>jaSort(a.name,b.name));
+  const groups={}; brandSeries.forEach(s=>(groups[kanaRow(s.name)] ||= []).push(s));
+  const rows=ROW_ORDER.filter(r=>groups[r]);
+  const el=document.createElement('div'); el.className='toc';
+  el.innerHTML=`<div class="toc-head"><div class="toc-title"><span class="crest" aria-hidden="true">器</span><div><b>目次</b><small>${esc(brandById(state.brand)?.name||'')}　${brandSeries.length} シリーズ</small></div></div><button class="iconbtn" data-x aria-label="閉じる">×</button></div>
+    <div class="toc-keys">${rows.map(r=>`<button data-j="${r}">${r}</button>`).join('')}</div>
+    <div class="toc-body">${rows.map(r=>`<section id="t-${r}"><h4>${r}</h4>${groups[r].map(s=>{ const its=itemsOf(s.id); const st=its.reduce((a,i)=>a+(i.stock||0),0); const h=heroOf(s);
+      return `<button class="toc-row" data-s="${esc(s.id)}"><span class="toc-ph" ${bg(h)}></span><span class="toc-name">${esc(s.name)}${s.memo?` <em>${esc(s.memo)}</em>`:''}</span><span class="toc-meta num">${its.length}品 / 在庫${st}</span></button>`; }).join('')}</section>`).join('')}</div>`;
+  document.body.appendChild(el); document.body.style.overflow='hidden';
+  const close=()=>{ el.remove(); document.body.style.overflow=''; };
+  el.querySelector('[data-x]').onclick=close;
+  el.querySelectorAll('[data-j]').forEach(b=>b.onclick=()=>{ const t=el.querySelector('#t-'+CSS.escape(b.dataset.j)); el.querySelector('.toc-body').scrollTo({top:t.offsetTop-4,behavior:'smooth'}); });
+  el.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>{ close(); go('/s/'+b.dataset.s); });
+}
+function tileHtml({s,all,show}){
   const h = heroOf(s);
-  const show = (state.q||state.cat||state.onlyStock||state.onlyCheck) ? hit : all;
   const stock = all.reduce((a,i)=>a+(i.stock||0),0);
   const sells = show.map(i=>i.sell).filter(n=>n!=null);
-  const range = sells.length ? (Math.min(...sells)===Math.max(...sells) ? `売 ${yen(sells[0])}` : `売 ${yen(Math.min(...sells))}〜${yen(Math.max(...sells))}`) : '';
+  const lo=Math.min(...sells), hi=Math.max(...sells);
+  const range = sells.length ? (lo===hi ? yen(lo) : `${yen(lo)}<span class="tilde">〜</span>${yen(hi)}`) : '';
   const chk = all.some(i=>i.needs_check);
   return `<button class="tile" data-series="${esc(s.id)}">
     <div class="ph ${h?'':'empty'}" ${bg(h)}>${h?'':'器'}${chk?'<span class="badge">要確認</span>':''}${s.memo?`<span class="badge r">${esc(s.memo)}</span>`:''}</div>
     <div class="meta"><div class="name">${esc(s.name)}</div>
-    <div class="range num">${range}</div>
+    <div class="range num"><i>売</i>${range}</div>
     <div class="sub num"><span>${show.length}${show.length!==all.length?`/${all.length}`:''} 品目</span><span>在庫 ${stock}</span></div></div>
   </button>`;
 }
@@ -246,29 +316,34 @@ function viewSeries(id){
       <div class="stats num"><span>${items.length} 品目</span><span>在庫 計 ${stock}</span></div>
       ${s.memo?`<span class="memo">${esc(s.memo)}</span>`:''}
     </div>
-    ${Object.keys(groups).sort((a,b)=>catOrder(a)-catOrder(b)).map(c=>`
-      <section class="cat"><h2>${esc(c)}</h2><div class="rows">${groups[c].map(rowHtml).join('')}</div></section>`).join('') || '<div class="empty-state"><b>品目がありません</b>右下の＋から追加できます</div>'}
+    ${Object.keys(groups).length>1?`<nav class="catnav">${Object.keys(groups).sort((a,b)=>catOrder(a)-catOrder(b)).map((c,k)=>`<button data-jump="c${k}">${esc(c)}<span class="num">${groups[c].length}</span></button>`).join('')}</nav>`:''}
+    ${Object.keys(groups).sort((a,b)=>catOrder(a)-catOrder(b)).map((c,k)=>`
+      <section class="cat" id="c${k}"><h2>${esc(c)}</h2><div class="rows">${groups[c].map(it=>rowHtml(it)).join('')}</div></section>`).join('') || '<div class="empty-state"><b>品目がありません</b>右下の＋から追加できます</div>'}
   </main>
   <button class="fab" id="add" aria-label="品目を追加">${ICON.plus}</button>`;
   document.getElementById('bk').onclick=()=>go('/');
   document.getElementById('ed').onclick=()=>go('/edit/s/'+id);
   document.getElementById('add').onclick=()=>go('/edit/i/new?s='+id);
+  $app.querySelectorAll('[data-jump]').forEach(b=>b.onclick=()=>{ const el=document.getElementById(b.dataset.jump); const top=el.getBoundingClientRect().top+scrollY-(document.querySelector('.bar')?.offsetHeight||0)-(document.querySelector('.catnav')?.offsetHeight||0)-6; scrollTo({top,behavior:'smooth'}); });
   bindRows();
 }
-function rowHtml(it){
+function rowHtml(it, withSeries){
   const p = it.photos?.[0];
+  const sname = withSeries ? (seriesById(it.series_id)?.name||'') : '';
   return `<div class="row ${it.stock===0?'zero':''}" data-item="${esc(it.id)}">
     <div class="thumb ${p?'':'empty'}" ${bg(p)}>${p?'':'器'}</div>
     <div class="info">
-      <div class="t">${esc(it.spec||it.category)}${it.needs_check?' <span class="flag">要確認</span>':''}</div>
-      <div class="c num">${esc(it.code)}　粗利 ${yen(it.sell-it.buy)}${it.memo?'　'+esc(it.memo):''}</div>
-      <div class="pline">
-        <div class="prices num">
-          <span class="p buy"><i>買値</i><b>${yen(it.buy)}</b></span>
-          <span class="p sell"><i>売値</i><b>${yen(it.sell)}</b></span>
-        </div>
-        ${stepHtml(it)}
+      ${sname?`<div class="sn">${esc(sname)}</div>`:''}
+      <div class="t">${esc(withSeries?itemTitle(it):(it.spec||it.category))}${it.needs_check?' <span class="flag">要確認</span>':''}</div>
+      <div class="c num">${esc(it.code)}${it.memo?'　'+esc(it.memo):''}</div>
+    </div>
+    <div class="pline">
+      <div class="prices num">
+        <span class="p buy"><i>買値</i><b>${yen(it.buy)}</b></span>
+        <span class="p sell"><i>売値</i><b>${yen(it.sell)}</b></span>
+        <span class="p mg"><i>粗利</i><b>${yen(it.sell-it.buy)}</b></span>
       </div>
+      ${stepHtml(it)}
     </div>
   </div>`;
 }
@@ -490,10 +565,20 @@ function addMenu(){
   document.body.appendChild(el);
   el.onclick=e=>{ const a=e.target.dataset?.a; if(e.target===el||a){ el.remove(); if(a==='i') go('/edit/i/new'); if(a==='s') go('/edit/s/new'); } };
 }
-async function menu(){
-  const info=`品目 ${state.items.length}件 / シリーズ ${state.series.length}件`;
-  if(MOCK){ if(await ask(info+'\n\nお試しモードです。変更をリセットしますか？','リセットする')){ try{localStorage.removeItem('tw_mock_db');}catch(e){} location.reload(); } return; }
-  if(await ask(info+'\n\nこの端末からログアウトしますか？','ログアウト',false)){ await api.logout(); location.reload(); }
+function menu(){
+  const el=document.createElement('div'); el.className='sheet-wrap';
+  el.innerHTML=`<div class="sheet"><p class="askmsg num">品目 ${state.items.length}件 ／ シリーズ ${state.series.length}件</p>
+    <button class="btn" data-a="r">最新の状態にする</button>
+    <button class="btn ghost" data-a="s">新しいシリーズを追加</button>
+    ${MOCK?'<button class="btn ghost" data-a="m">お試しの変更をリセット</button>':'<button class="btn ghost" data-a="o">この端末からログアウト</button>'}
+    <button class="btn ghost" data-a="x" style="border-color:transparent">閉じる</button></div>`;
+  document.body.appendChild(el);
+  el.onclick=async e=>{ const a=e.target.dataset?.a; if(!(e.target===el||a)) return; el.remove();
+    if(a==='r'){ await safe(reload); render(); toast('最新の状態にしました'); }
+    if(a==='s') go('/edit/s/new');
+    if(a==='m'){ try{localStorage.removeItem('tw_mock_db');}catch(_){} location.reload(); }
+    if(a==='o'){ if(await ask('この端末からログアウトします。次回は合言葉が必要です。','ログアウト',false)){ await api.logout(); location.reload(); } }
+  };
 }
 
 /* ---------- login & boot ---------- */
@@ -510,6 +595,7 @@ function viewLogin(msg=''){
 }
 async function safe(fn){ try{ return await fn(); }catch(e){ toast('読み込めませんでした：'+(e.message||e)); } }
 async function boot(){
+  loadPref();
   $app.innerHTML='<div class="loading">LOADING</div>';
   if(!api) api = MOCK ? mockApi() : await supaApi();
   if(!(await api.session())) return viewLogin();
