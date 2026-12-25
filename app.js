@@ -182,17 +182,17 @@ function viewCatalog(){
     <div class="bar-row">
       <div class="crest" aria-hidden="true">器</div>
       <div class="brandmark">Catalogue<small>買値・売値・在庫</small></div>
+      <button class="iconbtn" id="add" aria-label="追加">${ICON.plus}</button>
       <button class="iconbtn" id="toc" aria-label="目次">${ICON.toc}</button>
       <button class="iconbtn" id="menu" aria-label="メニュー">${ICON.menu}</button>
     </div>
     ${state.brands.length>1 ? `<div class="tabs">${state.brands.map(b=>`<button class="tab ${b.id===state.brand?'on':''}" data-brand="${b.id}">${esc(b.name)}</button>`).join('')}</div>` : ''}
   </header>
   <div class="filters">
-    <div class="search">${ICON.search}<input id="q" type="search" enterkeyhint="search" placeholder="シリーズ・品目・サイズ・番号・金額" value="${esc(state.q)}" autocomplete="off"><button class="clear" id="qc" aria-label="検索をクリア" ${state.q?'':'hidden'}>×</button></div>
+    <div class="search">${ICON.search}<input id="q" type="search" enterkeyhint="search" placeholder="名前・サイズ・番号・金額で検索" value="${esc(state.q)}" autocomplete="off"><button class="clear" id="qc" aria-label="検索をクリア" ${state.q?'':'hidden'}>×</button></div>
     <div class="chips" id="chips"></div>
   </div>
-  <main id="results"></main>
-  <button class="fab" id="add" aria-label="追加">${ICON.plus}</button>`;
+  <main id="results"></main>`;
   const q=document.getElementById('q'), qc=document.getElementById('qc');
   q.addEventListener('input', ()=>{ state.q=q.value; qc.hidden=!state.q; drawResults(); });
   q.addEventListener('keydown', e=>{ if(e.key==='Enter') q.blur(); });
@@ -305,6 +305,7 @@ function viewSeries(id){
   <header class="bar"><div class="bar-row">
     <button class="back" id="bk">${ICON.back}一覧</button>
     <div class="bar-title"></div>
+    <button class="iconbtn" id="add" aria-label="品目を追加">${ICON.plus}</button>
     <button class="iconbtn" id="ed" aria-label="シリーズを編集">${ICON.edit}</button>
   </div></header>
   <main>
@@ -318,9 +319,8 @@ function viewSeries(id){
     </div>
     ${Object.keys(groups).length>1?`<nav class="catnav">${Object.keys(groups).sort((a,b)=>catOrder(a)-catOrder(b)).map((c,k)=>`<button data-jump="c${k}">${esc(c)}<span class="num">${groups[c].length}</span></button>`).join('')}</nav>`:''}
     ${Object.keys(groups).sort((a,b)=>catOrder(a)-catOrder(b)).map((c,k)=>`
-      <section class="cat" id="c${k}"><h2>${esc(c)}</h2><div class="rows">${groups[c].map(it=>rowHtml(it)).join('')}</div></section>`).join('') || '<div class="empty-state"><b>品目がありません</b>右下の＋から追加できます</div>'}
-  </main>
-  <button class="fab" id="add" aria-label="品目を追加">${ICON.plus}</button>`;
+      <section class="cat" id="c${k}"><h2>${esc(c)}</h2><div class="rows">${groups[c].map(it=>rowHtml(it)).join('')}</div></section>`).join('') || '<div class="empty-state"><b>品目がありません</b>右上の＋から追加できます</div>'}
+  </main>`;
   document.getElementById('bk').onclick=()=>go('/');
   document.getElementById('ed').onclick=()=>go('/edit/s/'+id);
   document.getElementById('add').onclick=()=>go('/edit/i/new?s='+id);
@@ -335,13 +335,12 @@ function rowHtml(it, withSeries){
     <div class="info">
       ${sname?`<div class="sn">${esc(sname)}</div>`:''}
       <div class="t">${esc(withSeries?itemTitle(it):(it.spec||it.category))}${it.needs_check?' <span class="flag">要確認</span>':''}</div>
-      <div class="c num">${esc(it.code)}${it.memo?'　'+esc(it.memo):''}</div>
+      <div class="c num">${esc(it.code)}<span class="mgtag">粗利 ${yen(it.sell-it.buy)}</span>${it.memo?'　'+esc(it.memo):''}</div>
     </div>
     <div class="pline">
       <div class="prices num">
         <span class="p buy"><i>買値</i><b>${yen(it.buy)}</b></span>
         <span class="p sell"><i>売値</i><b>${yen(it.sell)}</b></span>
-        <span class="p mg"><i>粗利</i><b>${yen(it.sell-it.buy)}</b></span>
       </div>
       ${stepHtml(it)}
     </div>
