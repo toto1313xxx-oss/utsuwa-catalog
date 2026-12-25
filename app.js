@@ -263,8 +263,9 @@ async function copyText(t){
 }
 function listingHtml(it){
   const hasBox=/共箱/.test(it.memo||'');
-  return `<section class="listing" id="lst">
-    <h3>出品用の説明文</h3>
+  return `<details class="listing" id="lst">
+    <summary><h3>出品用の説明文</h3><span class="lst-sum">状態を選んで商品名・説明文をコピー</span></summary>
+    <div class="lst-body">
     <div class="lst-row"><label for="lcond">商品の状態</label><select id="lcond"><option value="">選んでください</option>${CONDS.map(c=>`<option>${c}</option>`).join('')}</select></div>
     <div class="lst-sub">気になる点（あるものに印）</div>
     <div class="lst-checks" id="lflaws">${FLAWS.map(([k,v])=>`<label class="ck"><input type="checkbox" value="${k}"><span>${v}</span></label>`).join('')}</div>
@@ -276,7 +277,8 @@ function listingHtml(it){
     <div class="lst-prev"><div class="lst-t" id="ltitle"></div><pre id="lprev"></pre></div>
     <div class="lst-btns"><button type="button" class="btn ghost" id="lct">商品名をコピー</button><button type="button" class="btn" id="lcd" disabled>説明文をコピー</button><button type="button" class="btn ghost" id="lce" disabled>英語の説明文をコピー</button></div>
     <p class="lst-help" id="lhelp">状態・裏印・付属品を選ぶとコピーできます。実物を確かめてから選んでください。</p>
-  </section>`;
+  </div>
+  </details>`;
 }
 function bindListing(it){
   const $=id=>document.getElementById(id); if(!$('lst')) return;

@@ -414,7 +414,7 @@ main{padding-bottom:calc(88px + var(--safe-b))}  /* 最後の行が右下のボ�
 .desc-b[open] summary::before{content:"－"}
 .desc-b p{margin:6px 0 0;font-size:13px;line-height:1.85;color:var(--ink2)}
 .listing{margin-top:18px;padding:16px;background:var(--paper);border-radius:var(--r);border:1px solid var(--line)}
-.listing h3{margin:0 0 10px;font-family:var(--serif);font-size:15px;letter-spacing:.12em}
+.listing h3{margin:0;font-family:var(--serif);font-size:15px;letter-spacing:.12em}
 .lst-row{display:flex;align-items:center;gap:10px;margin:8px 0}
 .lst-row label{flex:none;width:6.5em;font-size:12.5px;color:var(--ink2)}
 .lst-row select{flex:1;min-width:0;height:40px;border-radius:10px;border:1px solid var(--line);background:#fff;padding:0 10px}
@@ -459,3 +459,12 @@ main{padding-bottom:calc(88px + var(--safe-b))}  /* 最後の行が右下のボ�
 .desc-src a{min-width:32px;min-height:32px;line-height:32px;border-radius:16px}
 .desc-src a:active{background:rgba(176,141,76,.14)}
 .three{grid-template-columns:repeat(3,minmax(0,1fr))}.three .field label{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.field input,.field select{min-width:0}   /* 320px幅でも3列が収まる */
+
+/* 出品用は普段たたむ */
+.listing>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:10px;min-height:44px;margin:-8px 0;padding-right:28px;position:relative}
+.listing>summary::-webkit-details-marker{display:none}
+.listing>summary::after{content:"";position:absolute;right:6px;top:50%;width:9px;height:9px;border-right:2px solid var(--gold,#b08d4c);border-bottom:2px solid var(--gold,#b08d4c);transform:translateY(-70%) rotate(45deg);transition:transform .2s}
+.listing[open]>summary::after{transform:translateY(-30%) rotate(-135deg)}
+.lst-sum{font-size:12px;color:var(--mute);flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.listing[open] .lst-sum{display:none}
+.lst-body{margin-top:18px}
