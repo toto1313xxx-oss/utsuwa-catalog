@@ -538,3 +538,9 @@ details.opt .field input,details.opt .field select,details.opt .field textarea{b
 .form .actions{margin-top:6px}
 .form .actions .btn.danger{height:42px;font-size:14px}
 #lclr{margin-top:10px;height:44px}
+.unused .phgrid{margin-top:12px}
+.unused .pi{padding:0;border:0;cursor:pointer;opacity:.45}
+.unused .pi.on{opacity:1;outline:3px solid var(--danger);outline-offset:-3px}
+.up-foot{padding:12px 16px calc(12px + env(safe-area-inset-bottom));border-top:1px solid #E6DECF;background:#FFFEFA}
+.sheet{max-height:92dvh;overflow-y:auto}
+.unused{z-index:39}

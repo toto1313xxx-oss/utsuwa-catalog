@@ -164,6 +164,19 @@ async function supaApi(){
       if(t && t!==ph.blob){ small.set(ph.path,URL.createObjectURL(t)); this.putThumb(ph.path,t).catch(()=>{}); }   // 失敗しても、次に表示した時に作り直す
       return ph.path;
     },
+    async unusedPhotos(){   // 保管中で、どの品目・シリーズにも使われていない写真。登録途中かもしれないので3時間以内のものは除く
+      const ls = async dir => { const out=[]; for(;;){ const r=chk(await sb.storage.from('photos').list(dir,{ limit:1000, offset:out.length, sortBy:{ column:'name', order:'asc' } })); out.push(...r); if(r.length<1000) return out; } };
+      const files=[];
+      for(const d of (await ls('')).filter(x=>!x.id && x.name!=='t')) for(const f of (await ls(d.name)).filter(x=>x.id)) files.push({ path:d.name+'/'+f.name, at:f.created_at, size:f.metadata?.size||0 });
+      const [items,series]=await Promise.all([allRows('items','id'),allRows('series','id')]);   // 一覧を取った後に、最新の使用状況を見る
+      const used=new Set([...items.flatMap(i=>i.photos||[]),...series.map(x=>x.hero_photo)]);
+      return files.filter(f=>!used.has(f.path) && Date.now()-new Date(f.at)>3*36e5);
+    },
+    async removePhotos(paths){   // 消す直前にもう一度、使われていないことを確かめる
+      const ok=new Set((await this.unusedPhotos()).map(f=>f.path)), go=paths.filter(p=>ok.has(p)); let n=0;
+      for(let k=0;k<go.length;k+=100){ const part=go.slice(k,k+100); const r=chk(await sb.storage.from('photos').remove(part.flatMap(p=>[p,'t/'+p]))); n+=r.filter(x=>part.includes(x.name)).length; }
+      return n;
+    },
     async putThumb(p, blob){ await sb.storage.from('photos').upload('t/'+p, blob, { contentType:'image/jpeg', upsert:false, cacheControl:YEAR }); },   // すでにあれば何もしない
   };
 }
@@ -1109,6 +1122,7 @@ function menu(){
     <button class="btn ghost" data-a="s">新しいシリーズを追加</button>
     <button class="btn ghost" data-a="f">出品文の定型文</button>
     <button class="btn ghost" data-a="b">データを書き出す（控え）</button>
+    ${MOCK?'':'<button class="btn ghost" data-a="p">使っていない写真を整理</button>'}
     ${MOCK?'<button class="btn ghost" data-a="m">お試しの変更をリセット</button>':'<button class="btn ghost" data-a="o">この端末からログアウト</button>'}
     <button class="btn ghost" data-a="x" style="border-color:transparent">閉じる</button></div>`;
   document.body.appendChild(el);
@@ -1117,6 +1131,7 @@ function menu(){
     if(a==='s') go('/edit/s/new');
     if(a==='f') settingsSheet();
     if(a==='b') exportSheet();
+    if(a==='p') unusedSheet();
     if(a==='m'){ try{localStorage.removeItem('tw_mock_db');}catch(_){} location.reload(); }
     if(a==='o'){ if(await ask('この端末からログアウトします。次回は合言葉が必要です。','ログアウト',false)){ await api.logout(); location.reload(); } }
   };
@@ -1146,6 +1161,27 @@ async function exportSheet(){
     msg.textContent=`品目 ${d.items.length}件・シリーズ ${d.series.length}件・在庫履歴 ${d.stock_log.length}件。買値を含むので保管先に注意してください（写真の画像は含みません）`;
     el.querySelectorAll('button[disabled]').forEach(b=>b.disabled=false);
   }catch(e){ msg.textContent='読み込めませんでした：'+errMsg(e); }
+}
+
+// 使っていない写真の整理
+async function unusedSheet(){
+  const el=document.createElement('div'); el.className='toc unused';
+  el.innerHTML=`<div class="toc-head"><div class="toc-title"><div><b>使っていない写真</b><small id="ups">調べています…</small></div></div><button class="iconbtn" data-x aria-label="閉じる">×</button></div>
+    <div class="toc-body"><p class="hint">どの品目・シリーズにも付いていない写真です。残したい写真は、押して印を外してください。追加から3時間以内の写真は出ません。</p><div class="phgrid" id="upg"></div></div>
+    <div class="up-foot"><button class="btn danger" id="upd" disabled>削除する</button></div>`;
+  document.body.appendChild(el); document.body.style.overflow='hidden';
+  const close=()=>{ el.remove(); document.body.style.overflow=''; }; el.querySelector('[data-x]').onclick=close;
+  const info=el.querySelector('#ups'), grid=el.querySelector('#upg'), del=el.querySelector('#upd'); let list=[], on=new Set();
+  const draw=()=>{ const mb=list.reduce((a,f)=>a+f.size,0)/1048576;
+    info.textContent=list.length?`${list.length}枚・${mb.toFixed(1)}MB`:'ありません';
+    grid.innerHTML=list.map((f,k)=>`<button type="button" class="pi ${on.has(f.path)?'on':''}" ${bg(f.path)} data-k="${k}" aria-pressed="${on.has(f.path)}" aria-label="写真${k+1}"><span class="lead">${esc(new Date(f.at).toLocaleString('ja-JP',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}))}</span></button>`).join('');
+    grid.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>{ const p=list[+b.dataset.k].path; on.has(p)?on.delete(p):on.add(p); draw(); });
+    del.disabled=!on.size; del.textContent=on.size?`印を付けた${on.size}枚を削除`:'削除する'; };
+  const load=async()=>{ list=await api.unusedPhotos(); on=new Set(list.map(f=>f.path)); draw(); };
+  del.onclick=async()=>{ const n=on.size; if(!(await ask(`${n}枚の写真を完全に削除します。元に戻せません。`))) return;
+    del.disabled=true; del.textContent='削除しています…';
+    try{ const d=await api.removePhotos([...on]); toast(d===n?`${d}枚を削除しました`:`${n}枚のうち${d}枚を削除しました`); await load(); }catch(e){ toast('削除できませんでした：'+errMsg(e)); draw(); } };
+  try{ await load(); }catch(e){ info.textContent='読み込めませんでした：'+errMsg(e); }
 }
 
 /* ---------- login & boot ---------- */
