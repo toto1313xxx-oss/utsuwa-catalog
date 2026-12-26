@@ -56,9 +56,11 @@ function mockApi(){
     _save(){ try{ localStorage.setItem(key, JSON.stringify(db)); }catch(e){} },
     async adjust(id, d){ const it=db.items.find(i=>i.id===id); it.stock=Math.max(0,(it.stock||0)+d); db.log.unshift({item_id:id,delta:d,stock_after:it.stock,created_at:new Date().toISOString()}); this._save(); return it.stock; },
     async log(id){ return db.log.filter(l=>l.item_id===id).slice(0,30); },
-    async saveItem(it){ if(it.id){ Object.assign(db.items.find(i=>i.id===it.id), it); } else { it.id='i'+Date.now(); db.items.push(it); } this._save(); return it; },
+    async saveItem(it){ const x=db.items.find(i=>i.id===it.id); if(x) Object.assign(x, it); else db.items.push(it); this._save(); return it; },
+    async setStock(){},
+    async exportAll(){ return { brands:db.brands, series:db.series, items:db.items, stock_log:db.log, app_settings:[] }; },
     async deleteItem(id){ db.items=db.items.filter(i=>i.id!==id); this._save(); },
-    async saveSeries(s){ if(s.id){ Object.assign(db.series.find(x=>x.id===s.id), s); } else { s.id='s'+Date.now(); db.series.push(s); } this._save(); return s; },
+    async saveSeries(s){ const x=db.series.find(y=>y.id===s.id); if(x) Object.assign(x, s); else db.series.push(s); this._save(); return s; },
     async deleteSeries(id){ db.series=db.series.filter(s=>s.id!==id); db.items=db.items.filter(i=>i.series_id!==id); this._save(); },
     async saveBrand(b){ b.id=Date.now(); db.brands.push(b); this._save(); return b; },
     async nextCode(brandId){ const b=db.brands.find(x=>x.id===brandId); const sids=db.series.filter(s=>s.brand_id===brandId).map(s=>s.id);
@@ -78,7 +80,7 @@ async function supaApi(){
     sb,
     async session(){ const { data } = await sb.auth.getSession(); return !!data.session; },
     async login(pass){ const { error } = await sb.auth.signInWithPassword({ email: CFG.staffEmail, password: pass }); if(error) throw error; },
-    async logout(){ await sb.auth.signOut(); },
+    async logout(){ await sb.auth.signOut({ scope:'local' }); },   // 既定(global)だと共通アカウントの全端末がログアウトされる
     async load(){
       const [b,s,i] = await Promise.all([
         sb.from('brands').select('*').order('sort'),
@@ -89,26 +91,44 @@ async function supaApi(){
     },
     async adjust(id,d){ return chk(await sb.rpc('adjust_stock',{ p_item:id, p_delta:d })); },
     async log(id){ return chk(await sb.from('stock_log').select('*').eq('item_id',id).order('created_at',{ascending:false}).limit(30)); },
-    async saveItem(it){
-      const row = { code:it.code, series_id:it.series_id, category:it.category, spec:it.spec, buy:it.buy, sell:it.sell, stock:it.stock, photos:it.photos, memo:it.memo, needs_check:it.needs_check, color:it.color||'', color_est:!!it.color_est, sort:it.sort ?? 0 };
-      if(hasItemInfo()) row.info = it.info || {};
-      if(hasRetail()) Object.assign(row,{ retail_price: it.retail_price ?? null, retail_src: it.retail_src || '', retail_checked: it.retail_checked || null });   // 列がある時だけ送る
-      if(it.id) return chk(await sb.from('items').update(row).eq('id',it.id).select().single());
-      return chk(await sb.from('items').insert(row).select().single());
+    async saveItem(it, base){
+      const mk = it => { const row = { code:it.code, series_id:it.series_id, category:it.category, spec:it.spec, buy:it.buy, sell:it.sell, photos:it.photos, memo:it.memo, needs_check:it.needs_check, color:it.color||'', color_est:!!it.color_est, sort:it.sort ?? 0 };
+        if(hasItemInfo()) row.info = it.info || {};
+        if(hasRetail()) Object.assign(row,{ retail_price: it.retail_price ?? null, retail_src: it.retail_src || '', retail_checked: it.retail_checked || null });   // 列がある時だけ送る
+        return row; };
+      if(!base) return chk(await sb.from('items').upsert({ ...mk(it), id:it.id, stock:it.stock }).select().single());   // idは端末で決める：押し直しても二重登録にならない
+      const row = changed(mk(it), mk(base));   // 変えた欄だけ送る（他の端末の変更を古い値で上書きしない）。在庫は setStock で扱う
+      if(!Object.keys(row).length) return it;
+      return chk(await sb.from('items').update(row).eq('id',it.id).select().single());
+    },
+    async setStock(id, from, to){   // 編集画面からの在庫変更：他の端末で変わっていたら止める。履歴も残す
+      const cur = chk(await sb.from('items').select('stock').eq('id',id).single()).stock;
+      if(cur===to) return;
+      if(cur!==from) throw stockConflict(cur);
+      if(to===null) chk(await sb.from('items').update({ stock:null }).eq('id',id));
+      else chk(await sb.rpc('adjust_stock',{ p_item:id, p_delta:to-(cur||0) }));
     },
     async deleteItem(id){ chk(await sb.from('items').delete().eq('id',id)); },
-    async saveSeries(s){
-      const row = { brand_id:s.brand_id, name:s.name, memo:s.memo, hero_photo:s.hero_photo, sort:s.sort ?? 0 };
-      if(hasDesc()) row.description = s.description || '';
-      if(hasInfo()) row.info = s.info || {};   // 説明文の列がある時だけ送る（未移行のDBでも保存が失敗しない）
-      if(s.id) return chk(await sb.from('series').update(row).eq('id',s.id).select().single());
-      return chk(await sb.from('series').insert(row).select().single());
+    async saveSeries(s, base){
+      const mk = s => { const row = { brand_id:s.brand_id, name:s.name, memo:s.memo, hero_photo:s.hero_photo, sort:s.sort ?? 0 };
+        if(hasDesc()) row.description = s.description || '';
+        if(hasInfo()) row.info = s.info || {};   // 説明文の列がある時だけ送る（未移行のDBでも保存が失敗しない）
+        return row; };
+      if(!base) return chk(await sb.from('series').upsert({ ...mk(s), id:s.id }).select().single());
+      const row = changed(mk(s), mk(base));
+      if(!Object.keys(row).length) return s;
+      return chk(await sb.from('series').update(row).eq('id',s.id).select().single());
     },
     async deleteSeries(id){ chk(await sb.from('series').delete().eq('id',id)); },
     async saveBrand(b){ return chk(await sb.from('brands').insert({ name:b.name, code:b.code, sort:b.sort||0 }).select().single()); },
     async nextCode(brandId){ return chk(await sb.rpc('next_item_code',{ p_brand: brandId })); },
     async settings(){ const { data, error } = await sb.from('app_settings').select('key,value'); if(error) return {}; return Object.fromEntries((data||[]).map(r=>[r.key,r.value])); },   // 表が無いDBでは空
     async setSetting(k,v){ chk(await sb.from('app_settings').upsert({ key:k, value:v })); },
+    async exportAll(){   // 1000件ずつ最後まで読む
+      const all = async (t,key) => { const out=[]; for(;;){ const r=chk(await sb.from(t).select('*').order(key).range(out.length,out.length+999)); out.push(...r); if(r.length<1000) return out; } };
+      const [brands,series,items,stock_log,app_settings] = await Promise.all([all('brands','id'),all('series','id'),all('items','id'),all('stock_log','id'),all('app_settings','key')]);
+      return { brands, series, items, stock_log, app_settings };
+    },
     async upload(file){
       const blob = await shrink(file);
       const path = `${new Date().toISOString().slice(0,7)}/${crypto.randomUUID()}.jpg`;
@@ -129,6 +149,15 @@ async function shrink(file){
   }catch(e){ return file; }
 }
 
+const changed = (now, old) => Object.fromEntries(Object.entries(now).filter(([k,v])=>JSON.stringify(v)!==JSON.stringify(old[k])));
+const stockConflict = cur => Object.assign(new Error(`他の端末で在庫が${cur==null?'「未」':cur}に変わっています。在庫を確かめて、もう一度保存してください`),{ stockNow:cur });
+const errMsg = e => { const m=String(e?.message||e||'');
+  if(e?.code==='23505') return /code/.test(m) ? '同じ管理番号（または頭文字）がすでにあります' : '同じ名前がすでにあります';
+  return /fetch|network|load failed/i.test(m) ? '通信できませんでした。電波を確かめてもう一度押してください' : m; };
+// 保存・削除が済んだ後の読み直し。読み直しだけ失敗した時は手元の表示を直し、「保存できなかった」とは言わない
+async function refreshAfter(apply){ try{ await reload(); }catch(e){ apply(); } }
+const putLocal = (list, row) => { const k=list.findIndex(x=>x.id===row.id); if(k<0) list.push(row); else list[k]={ ...list[k], ...row }; };
+
 async function reload(){
   const d = await api.load();
   Object.assign(state, { brands:d.brands, series:d.series, items:d.items, loaded:true });
@@ -145,18 +174,35 @@ const heroOf = s => s.hero_photo || itemsOf(s.id).find(i=>i.photos?.length)?.pho
 
 /* ---------- router ---------- */
 const go = h => { location.hash = h; };
-window.addEventListener('hashchange', render);
+if('scrollRestoration' in history) history.scrollRestoration='manual';
+let guard=null;   // 編集中のフォーム { hash, dirty() }。保存せずに離れようとした時に確認する
+let asking=false;
+window.addEventListener('hashchange', async ()=>{
+  if(!guard || location.hash===guard.hash) { if(!guard) render(); return; }
+  if(!guard.dirty()){ guard=null; return render(); }
+  history.pushState(null,'',guard.hash);   // 画面はそのまま、URLを編集画面に戻してから聞く
+  if(asking) return;
+  asking=true; const ok=await ask('変更が保存されていません。破棄して移動しますか？','破棄して移動'); asking=false;
+  if(ok){ guard=null; history.back(); }
+});
 function route(){ const p = location.hash.replace(/^#\/?/,'').split('/'); return p; }
+const depthOf = h => /^#\/?edit\//.test(h) ? 3 : /^#\/?i\//.test(h) ? 2 : /^#\/?s\//.test(h) ? 1 : 0;
+const keyOf = h => depthOf(h) ? h : '#/';
+const scrollPos = new Map(); let shown=null;   // 画面ごとの表示位置。奥の画面から戻った時だけ元の位置に戻す
 
-async function render(){
-  const [a,b,c] = route();
-  window.scrollTo(0, 0);
+function render(){
   if(!state.loaded) return;
-  if(a==='s' && b) return viewSeries(b);
-  if(a==='i' && b) return viewItem(b);
-  if(a==='edit' && b==='i') return editItem(c);
-  if(a==='edit' && b==='s') return editSeries(c);
-  return viewCatalog();
+  const [a,b,c] = route(), key=keyOf(location.hash), y=window.scrollY;
+  if(shown!==null) scrollPos.set(shown, y);
+  const back = shown===key || (shown!==null && depthOf(key)<depthOf(shown));
+  shown=key; guard=null;
+  if(a==='s' && b) viewSeries(b);
+  else if(a==='i' && b) viewItem(b);
+  else if(a==='edit' && b==='i') editItem(c);
+  else if(a==='edit' && b==='s') editSeries(c);
+  else viewCatalog();
+  const to = back ? (scrollPos.get(key)||0) : 0;
+  window.scrollTo(0, to); bandCompact(); window.scrollTo(0, to);   // 見出しの縮小で高さが変わるので、縮めてから合わせ直す
 }
 
 /* ---------- 商品説明 ---------- */
@@ -198,6 +244,8 @@ function keywordsOf(it){
   const k=[b?.name, bi.en, s?.name, si.en, it.category, ...(CAT_SYN[it.category]||[]), splitVariant(it.spec)[0], it.color&&it.color!=='-'?it.color:'', '洋食器','アンティーク食器'===si.status?'':''].filter(Boolean);
   return [...new Set(k.map(x=>String(x).replace(/[\s　]+/g,'')))].filter(x=>x.length>1).map(x=>'#'+x).join(' ');
 }
+const BAD_CONDS=['やや傷や汚れあり','傷や汚れあり','全体的に状態が悪い'];
+const flawMissing = L => BAD_CONDS.includes(L.cond) && !L.flaws.size && !L.flawNote?.trim();   // 傷ありなのに中身が書かれていない
 function listingText(it, L){   // L = {cond, flaws:Set, flawNote, accs:Set, mark, note, en}
   const s=seriesById(it.series_id), b=brandById(s?.brand_id), si=sInfo(s);
   const out=[];
@@ -210,7 +258,8 @@ function listingText(it, L){   // L = {cond, flaws:Set, flawNote, accs:Set, mark
   const mat=si.material||bInfo(b).material; if(mat) spec.push(`【素材】${mat}`);
   spec.push(`【状態】${L.cond||'（未選択）'}`);
   const fl=FLAWS.filter(([k])=>L.flaws.has(k)).map(([,v])=>v);
-  spec.push(`【状態の詳細】${fl.length?fl.join('、')+'あり':'目立つ欠け・ヒビ・擦れは見当たりません'}${L.flawNote?.trim()?`（${L.flawNote.trim()}）`:''}`);
+  const fnote=L.flawNote?.trim()||'';
+  spec.push(`【状態の詳細】${fl.length ? fl.join('、')+'あり'+(fnote?`（${fnote}）`:'') : fnote || (flawMissing(L)?'（気になる点が未入力）':'目立つ欠け・ヒビ・擦れは見当たりません')}`);
   if(L.mark) spec.push(`【裏印】${L.mark}`);
   const ac=ACCS.filter(([k])=>L.accs.has(k)).map(([,v])=>v);
   spec.push(`【付属品】${ac.length?ac.join('、'):'（未選択）'}`);
@@ -232,11 +281,12 @@ function listingTextEn(it, L){
   const VEN={'グリーン':'Green','ブルー':'Blue','オレンジ':'Orange','ピンク':'Pink','プレイン':'Plain','ハーフレース':'Half Lace','フルレース':'Full Lace','ダブルレース':'Double Lace'};
   const [vv]=splitVariant(it.spec);
   p.push(`Brand: ${bi.en||b?.name||''}`, `Pattern: ${(si.en||s?.name||'')}${vv&&VEN[vv]?' '+VEN[vv]:''}`, `Item: ${CAT_EN[it.category]||it.category||''}`);
-  const sz=[i.dia&&`${isMouth(it)?'rim diameter':'diameter'} approx. ${i.dia} cm`, i.h&&`height approx. ${i.h} cm`, i.cap&&`capacity approx. ${i.cap} ml`].filter(Boolean).join(', '); if(sz) p.push(`Size: ${sz}`);
+  const sz=[i.dia&&`${isMouth(it)?'rim diameter':'diameter'} approx. ${i.dia} cm`, i.w&&i.d&&`width approx. ${i.w} x depth approx. ${i.d} cm`, i.h&&`height approx. ${i.h} cm`, i.cap&&`capacity approx. ${i.cap} ml`].filter(Boolean).join(', '); if(sz) p.push(`Size: ${sz}`);
   const MAT_EN={'ボーンチャイナ':'Bone china','硬質磁器':'Hard-paste porcelain','磁器':'Porcelain','ジャスパー（無釉の炻器）':'Jasperware (unglazed stoneware)','ブラックバサルト（無釉の黒い炻器）':'Black basalt (unglazed black stoneware)'};
   const m2=si.material||bi.material; if(m2&&MAT_EN[m2]) p.push(`Material: ${MAT_EN[m2]}`);
   p.push(`Condition: ${condEn[L.cond]||'-'}`);
-  const fl=[...L.flaws].map(k=>flEn[k]).filter(Boolean); p.push(`Details: ${fl.length?fl.join(', '):'no noticeable chips, cracks or scuffs'}`);
+  const fl=[...L.flaws].map(k=>flEn[k]).filter(Boolean); const fnote=L.flawNote?.trim()||'';
+  p.push(`Details: ${fl.length?fl.join(', '):fnote||flawMissing(L)?'see the note':'no noticeable chips, cracks or scuffs'}`); if(fnote) p.push(`Note on flaws (in Japanese): ${fnote}`);
   const ac=[...L.accs].map(k=>accEn[k]).filter(Boolean); if(ac.length) p.push(`Accessories: ${ac.join(', ')}`);
   return p.join('\n');
 }
@@ -285,7 +335,8 @@ function listingHtml(it){
     <div class="lst-row col"><label for="lnote">補足（任意）</label><textarea id="lnote" rows="2" placeholder="例：2客セットです"></textarea></div>
     <div class="lst-prev"><div class="lst-t" id="ltitle"></div><pre id="lprev"></pre></div>
     <div class="lst-btns"><button type="button" class="btn ghost" id="lct">商品名をコピー</button><button type="button" class="btn" id="lcd" disabled>説明文をコピー</button><button type="button" class="btn ghost" id="lce" disabled>英語の説明文をコピー</button></div>
-    <p class="lst-help" id="lhelp">状態・裏印・付属品を選ぶとコピーできます。実物を確かめてから選んでください。</p>
+    <p class="lst-help" id="lhelp"></p>
+    <button type="button" class="btn ghost" id="lclr">入力を消す</button>
   </div>
   </details>`;
 }
@@ -293,11 +344,20 @@ function bindListing(it){
   const $=id=>document.getElementById(id); if(!$('lst')) return;
   const L=()=>({ cond:$('lcond').value, mark:$('lmark').value, flawNote:$('lfnote').value, note:$('lnote').value,
     flaws:new Set([...$('lflaws').querySelectorAll('input:checked')].map(x=>x.value)), accs:new Set([...$('laccs').querySelectorAll('input:checked')].map(x=>x.value)) });
-  const ready=l=>!!(l.cond && l.mark && l.accs.size);
+  // 入力は品目ごとに覚えておく（メルカリに切り替えて戻っても消えない）。別の個体に使い回さないよう2時間で消す
+  const DK='tw_lst_'+it.id, blank=$('laccs').innerHTML;
+  const put=d=>{ $('lcond').value=d.cond||''; $('lmark').value=d.mark||''; $('lfnote').value=d.flawNote||''; $('lnote').value=d.note||'';
+    $('lflaws').querySelectorAll('input').forEach(x=>x.checked=(d.flaws||[]).includes(x.value)); if(d.accs) $('laccs').querySelectorAll('input').forEach(x=>x.checked=d.accs.includes(x.value)); };
+  const keep=()=>{ const l=L(); try{ sessionStorage.setItem(DK, JSON.stringify({ ...l, flaws:[...l.flaws], accs:[...l.accs], open:$('lst').open, t:Date.now() })); }catch(e){} };
+  try{ const d=JSON.parse(sessionStorage.getItem(DK)||'null'); if(d && Date.now()-d.t<72e5){ put(d); $('lst').open=!!d.open; } }catch(e){}
+  $('lst').addEventListener('toggle',keep);
+  $('lclr').onclick=()=>{ put({}); $('laccs').innerHTML=blank; upd(); keep(); };
+  const ready=l=>!!(l.cond && l.mark && l.accs.size && !flawMissing(l));
   // 「付属品なし」は他と同時に選べない
   $('laccs').addEventListener('change',e=>{ if(e.target.value==='none'&&e.target.checked) $('laccs').querySelectorAll('input').forEach(x=>{ if(x.value!=='none') x.checked=false; }); else if(e.target.checked) $('laccs').querySelector('input[value=none]').checked=false; });
-  const upd=()=>{ const l=L(); $('ltitle').textContent=listingTitle(it); $('lprev').textContent=listingText(it,l); const ok=ready(l); $('lcd').disabled=!ok; $('lce').disabled=!ok; $('lhelp').hidden=ok; };
-  $('lst').addEventListener('input',upd); $('lst').addEventListener('change',upd); upd();
+  const upd=()=>{ const l=L(); $('ltitle').textContent=listingTitle(it); $('lprev').textContent=listingText(it,l); const ok=ready(l); $('lcd').disabled=!ok; $('lce').disabled=!ok; $('lhelp').hidden=ok;
+    $('lhelp').textContent = flawMissing(l) ? `「${l.cond}」の時は、気になる点に印を付けるか、場所・程度を書いてください。` : '状態・裏印・付属品を選ぶとコピーできます。実物を確かめてから選んでください。'; };
+  const onIn=()=>{ upd(); keep(); }; $('lst').addEventListener('input',onIn); $('lst').addEventListener('change',onIn); upd();
   const done=(b,ok,lab)=>{ b.textContent=ok?'コピーしました':'コピーできませんでした'; setTimeout(()=>b.textContent=lab,1600); };
   $('lct').onclick=async()=>done($('lct'),await copyText(listingTitle(it)),'商品名をコピー');
   $('lcd').onclick=async()=>{ if($('lcd').disabled) return; done($('lcd'),await copyText(listingText(it,L())),'説明文をコピー'); };
@@ -315,8 +375,14 @@ function itemInfoFields(it){ const i=iInfo(it); const n=(k,ph)=>`<input name="i_
   <div class="three"><div class="field"><label>${isMouth(it)?'口径':'直径'}</label>${U('cm',n('dia',isMouth(it)?'':'27'))}</div><div class="field"><label>高さ</label>${U('cm',n('h',''))}</div><div class="field"><label>容量</label>${U('ml',n('cap',''))}</div></div>
   <div class="three"><div class="field"><label>幅</label>${U('cm',n('w',''))}</div><div class="field"><label>奥行</label>${U('cm',n('d',''))}</div><div class="field"><label>数量</label><input name="i_qty" value="${esc(i.qty||'')}" placeholder="ペア"></div></div>
   <div class="field"><label>発送の目安</label><select name="i_ship"><option value="">—</option>${SHIPS.map(x=>`<option ${i.ship===x?'selected':''}>${x}</option>`).join('')}</select></div>`; }
-function readItemInfo(fd, base){ const o={...iInfo(base)}; const num=v=>{ v=String(v||'').replace(/[^0-9.]/g,''); return v?+v:''; };
-  for(const k of ['dia','h','cap','w','d']){ const v=num(fd.get('i_'+k)); if(v==='') delete o[k]; else o[k]=v; }
+// 全角・カンマ・単位は受け付け、1つの数字として読めないものは黙って直さず知らせる
+function readNum(fd, name, label, int){
+  const v=String(fd.get(name)||'').normalize('NFKC').replace(/[\s,¥]|約|円|cm|ml/gi,''); if(!v) return '';
+  if(!(int?/^\d{1,9}$/:/^(\d+\.?\d*|\.\d+)$/).test(v)) throw Object.assign(new Error(`${label}は数字1つで入れてください（今の入力：${fd.get(name)}）`),{ field:name });
+  return +v; }
+const NUM_LABEL={dia:'口径・直径',h:'高さ',cap:'容量',w:'幅',d:'奥行'};
+function readItemInfo(fd, base){ const o={...iInfo(base)};
+  for(const k of ['dia','h','cap','w','d']){ const v=readNum(fd,'i_'+k,NUM_LABEL[k]); if(v==='') delete o[k]; else o[k]=v; }
   for(const k of ['qty','ship']){ const v=String(fd.get('i_'+k)||'').trim(); if(v) o[k]=v; else delete o[k]; }
   return o; }
 const S_FIELDS=[['en','英語名','Florentine Turquoise'],['code','柄コード','W2714'],['material','素材','ボーンチャイナ'],['technique','技法','手描き'],['designer','デザイナー',''],['status','製造','現行品／製造終了'],['caution','注意','類似品に注意']];
@@ -841,7 +907,9 @@ async function editItem(idq){
   <input type="file" id="cam" accept="image/*" capture="environment" hidden>
   <input type="file" id="lib" accept="image/*" multiple hidden>
   </main>`;
+  const form=document.getElementById('f'); const up=uploads(form);
   const drawPh = () => {
+    if(!form.isConnected) return;   // 送信中に画面を離れた
     document.getElementById('phs').innerHTML = it.photos.map((p,k)=>`<div class="pi" ${bg(p)}><button type="button" data-rm="${k}" aria-label="写真を外す">×</button>${k===0?'<span class="lead">表紙</span>':''}</div>`).join('')
       + `<button type="button" class="add" id="addcam">${ICON.cam}撮影</button><button type="button" class="add" id="addlib">${ICON.plus}選択</button>`;
     document.querySelectorAll('[data-rm]').forEach(b=>b.onclick=()=>{ it.photos.splice(+b.dataset.rm,1); drawPh(); });
@@ -851,40 +919,60 @@ async function editItem(idq){
   drawPh();
   const onFiles = async e => {
     const files=[...e.target.files]; e.target.value='';
-    for(const f of files){ toast('写真をアップロード中…'); try{ it.photos.push(await api.upload(f)); drawPh(); }catch(err){ toast('アップロード失敗：'+(err.message||err)); } }
-    if(files.length) toast('写真を追加しました');
+    await up(files, p=>{ it.photos.push(p); drawPh(); });
   };
   document.getElementById('cam').onchange=onFiles; document.getElementById('lib').onchange=onFiles;
   formHelp(document.getElementById('f'), ()=>JSON.stringify(it.photos));
-  document.getElementById('f').onsubmit=async e=>{
-    e.preventDefault();
-    const fd=new FormData(e.target);
-    Object.assign(it, { series_id:fd.get('series_id'), category:fd.get('category').trim(), spec:fd.get('spec').trim(), buy:+fd.get('buy'), sell:+fd.get('sell'),
-      stock: fd.get('stock')==='' ? null : Math.max(0,+fd.get('stock')), memo:fd.get('memo').trim(), needs_check:fd.get('needs_check').trim(), code:fd.get('code').trim(), color_est: (fd.get('color')===base.color ? !!base.color_est : false), color:fd.get('color') });
-    if(hasItemInfo()) it.info=readItemInfo(fd, base);
-    if(hasRetail()){ const rp=String(fd.get('retail_price')||'').replace(/[^0-9]/g,''); const src=String(fd.get('retail_src')||'').trim();
-      Object.assign(it,{ retail_price: rp?+rp:null, retail_src: /^https:\/\/[^\s"'<>]+$/.test(src)?src:'', retail_checked: fd.get('retail_checked')||null }); }
-    const sv=document.getElementById('sv'); sv.disabled=true;
+  let auto=null;   // 自動で付けた番号。押し直しても同じ番号を使う
+  form.onsubmit=async e=>{
+    e.preventDefault(); if(up.busy()) return toast('写真を送信中です。終わるまでお待ちください');
+    const fd=new FormData(form), sv=document.getElementById('sv');
     try{
-      if(!it.code) it.code = await api.nextCode(seriesById(it.series_id).brand_id);
-      if(isNew) it.sort = Math.max(0,...state.items.map(i=>i.sort||0))+1;
-      const saved = await api.saveItem(it);
-      await reload(); toast('保存しました'); location.replace('#/i/'+saved.id);
-    }catch(err){ toast('保存できませんでした：'+(err.message||err)); sv.disabled=false; }
+      Object.assign(it, { series_id:fd.get('series_id'), category:fd.get('category').trim(), spec:fd.get('spec').trim(), buy:+fd.get('buy'), sell:+fd.get('sell'),
+        stock: fd.get('stock')==='' ? null : Math.max(0,+fd.get('stock')), memo:fd.get('memo').trim(), needs_check:fd.get('needs_check').trim(), code:fd.get('code').trim(), color_est: (fd.get('color')===base.color ? !!base.color_est : false), color:fd.get('color') });
+      if(hasItemInfo()) it.info=readItemInfo(fd, base);
+      if(hasRetail()){ const rp=readNum(fd,'retail_price','新品価格',true); const src=String(fd.get('retail_src')||'').trim();
+        if(src && !/^https:\/\/[^\s"'<>]+$/.test(src)) throw Object.assign(new Error('出典URLは https:// で始まるものを入れてください'),{ field:'retail_src' });
+        Object.assign(it,{ retail_price: rp===''?null:rp, retail_src:src, retail_checked: fd.get('retail_checked')||null }); }
+    }catch(err){ toast(err.message); showField(form, err.field); return; }
+    sv.disabled=true;
+    try{
+      if(!it.code){ const bid=seriesById(it.series_id).brand_id; if(auto?.bid!==bid) auto={ bid, code:await api.nextCode(bid) }; it.code=auto.code; }
+      if(isNew){ it.id ||= crypto.randomUUID(); it.sort = Math.max(0,...state.items.map(i=>i.sort||0))+1; }
+      else if(it.stock!==(base.stock??null)) await api.setStock(it.id, base.stock??null, it.stock);
+      const saved = { ...(await api.saveItem(it, isNew?null:base)), stock:it.stock };
+      await refreshAfter(()=>putLocal(state.items, saved)); guard=null; toast('保存しました'); location.replace('#/i/'+saved.id);
+    }catch(err){
+      if(err.code==='23505') auto=null;
+      if('stockNow' in err){ base.stock=err.stockNow; form.elements.stock.value=err.stockNow??''; showField(form,'stock'); toast(err.message); }
+      else toast('保存できませんでした：'+errMsg(err));
+      sv.disabled=false; }
   };
   const del=document.getElementById('del');
   if(del) del.onclick=async()=>{
     if(!(await ask(`「${seriesById(it.series_id)?.name||''} ${itemTitle(it)}」を削除します。元に戻せません。`))) return;
-    try{ await api.deleteItem(it.id); await reload(); toast('削除しました'); location.replace('#/s/'+it.series_id); }catch(err){ toast('削除できませんでした：'+(err.message||err)); }
+    try{ await api.deleteItem(it.id); await refreshAfter(()=>{ state.items=state.items.filter(i=>i.id!==it.id); }); guard=null; toast('削除しました'); location.replace('#/s/'+it.series_id); }catch(err){ toast('削除できませんでした：'+(err.message||err)); }
   };
 }
 
 /* ---------- 入力欄の共通動作 ---------- */
 // ・Enterで保存されない（次の欄へ進む）・説明文の欄は文字量に合わせて伸びる
 // ・変更したままキャンセルしたら確認する・新品価格を入れたら確認日に今日を入れる
+// 写真の送信：終わるまで保存を止め、失敗は成功の表示で隠さない
+function uploads(form){
+  let n=0;
+  const run=async(files, add)=>{ if(!files.length) return; const sv=form.querySelector('#sv'); n++; sv.disabled=true; sv.textContent='写真を送信中…'; toast('写真を送信中…');
+    let ok=0, bad=null;
+    for(const f of files){ try{ const p=await api.upload(f); add(p); ok++; }catch(err){ bad=err; } }
+    if(!--n){ sv.disabled=false; sv.textContent='保存'; }
+    if(form.isConnected) toast(bad ? `${files.length-ok}枚は追加できませんでした：${errMsg(bad)}` : '写真を追加しました'); };
+  run.busy=()=>n>0; return run;
+}
+function showField(form, name){ const el=name&&form.elements[name]; if(!el) return; const d=el.closest('details'); if(d) d.open=true; el.focus(); }
 function formHelp(f, extra){
   const snap=()=>JSON.stringify([...new FormData(f)].filter(([,v])=>typeof v==='string'))+(extra?extra():'');
-  const first=snap();
+  const first=snap(); guard={ hash:location.hash, dirty:()=>snap()!==first };
+  f.addEventListener('invalid',e=>{ const d=e.target.closest('details'); if(d) d.open=true; },true);   // 閉じた欄の入力ミスも見えるように
   const fields=()=>[...f.querySelectorAll('input:not([type=hidden]):not([type=checkbox]),select,textarea')].filter(e=>e.offsetParent&&!e.disabled);
   f.addEventListener('keydown',e=>{
     if(e.key!=='Enter'||e.isComposing||e.target.tagName==='TEXTAREA'||e.target.tagName==='BUTTON') return;
@@ -896,7 +984,7 @@ function formHelp(f, extra){
   f.querySelectorAll('details').forEach(d=>d.addEventListener('toggle',()=>d.querySelectorAll('textarea').forEach(grow)));
   const rp=f.querySelector('[name=retail_price]'), rc=f.querySelector('[name=retail_checked]');
   if(rp&&rc) rp.addEventListener('change',()=>{ if(rp.value.trim()&&!rc.value){ const d=new Date(); rc.value=new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10); } });
-  document.getElementById('bk').onclick=async()=>{ if(snap()!==first && !(await ask('変更が保存されていません。破棄して戻りますか？','破棄して戻る'))) return; history.back(); };
+  document.getElementById('bk').onclick=async()=>{ if(snap()!==first && !(await ask('変更が保存されていません。破棄して戻りますか？','破棄して戻る'))) return; guard=null; history.back(); };
 }
 
 /* ---------- edit series ---------- */
@@ -926,7 +1014,9 @@ function editSeries(id){
     <div class="savebar"><button class="btn" type="submit" id="sv">保存</button></div>
     ${isNew?'':'<div class="actions"><button class="btn danger" type="button" id="del">このシリーズを削除</button></div>'}
   </form><input type="file" id="lib" accept="image/*" hidden></main>`;
+  const form=document.getElementById('f'); const up=uploads(form);
   const drawHero = () => {
+    if(!form.isConnected) return;
     const opts = [...new Set([s.hero_photo, ...photos].filter(Boolean))];
     document.getElementById('hero').innerHTML = opts.map(p=>`<div class="pi" ${bg(p)} data-pick="${esc(p)}" style="cursor:pointer;${p===s.hero_photo?'outline:3px solid var(--gold);outline-offset:2px':''}">${p===s.hero_photo?'<span class="lead">表紙</span>':''}</div>`).join('')
       + `<button type="button" class="add" id="up">${ICON.cam}写真を追加</button>`;
@@ -934,32 +1024,36 @@ function editSeries(id){
     document.getElementById('up').onclick=()=>document.getElementById('lib').click();
   };
   drawHero();
-  document.getElementById('lib').onchange=async e=>{ const f=e.target.files[0]; e.target.value=''; if(!f) return; toast('アップロード中…'); try{ s.hero_photo=await api.upload(f); drawHero(); }catch(err){ toast('アップロード失敗：'+(err.message||err)); } };
+  document.getElementById('lib').onchange=async e=>{ const f=e.target.files[0]; e.target.value=''; if(f) await up([f], p=>{ s.hero_photo=p; drawHero(); }); };
   const sel=document.querySelector('[name=brand_id]');
   sel.onchange=()=>{ document.getElementById('nb').hidden = sel.value!=='new'; };
   formHelp(document.getElementById('f'), ()=>s.hero_photo||'');
-  document.getElementById('f').onsubmit=async e=>{
-    e.preventDefault(); const fd=new FormData(e.target); const sv=document.getElementById('sv'); sv.disabled=true;
+  let made=null;   // 作成済みのブランド。シリーズの保存だけ失敗した時に作り直さない
+  form.onsubmit=async e=>{
+    e.preventDefault(); if(up.busy()) return toast('写真を送信中です。終わるまでお待ちください');
+    const fd=new FormData(e.target); const sv=document.getElementById('sv'); sv.disabled=true;
     try{
       let bid = fd.get('brand_id');
       if(bid==='new'){
         const name=fd.get('bname').trim(), code=fd.get('bcode').trim().toUpperCase();
         if(!name || !/^[A-Z]{2,4}$/.test(code)) throw new Error('ブランド名と英字2〜4文字の頭文字を入れてください');
-        const b = await api.saveBrand({ name, code, sort: state.brands.length+1 }); bid=b.id;
+        if(made?.name!==name || made?.code!==code) made = { name, code, id:(await api.saveBrand({ name, code, sort: state.brands.length+1 })).id };
+        bid=made.id;
       }
       Object.assign(s,{ brand_id:+bid, name:fd.get('name').trim(), memo:fd.get('memo').trim() });
       if(hasDesc()) s.description=(fd.get('description')||'').trim();
       if(hasInfo()) s.info=readSeriesInfo(fd, base);
+      if(isNew) s.id ||= crypto.randomUUID();
       if(isNew) s.sort = Math.max(0,...state.series.map(x=>x.sort||0))+1;
-      const saved = await api.saveSeries(s);
-      await reload(); state.brand = saved.brand_id; toast('保存しました'); location.replace('#/s/'+saved.id);
-    }catch(err){ toast(err.message||'保存できませんでした'); sv.disabled=false; }
+      const saved = await api.saveSeries(s, isNew?null:base);
+      await refreshAfter(()=>{ if(made) putLocal(state.brands,{ sort:state.brands.length+1, info:{}, ...made }); putLocal(state.series, saved); }); guard=null; state.brand = saved.brand_id; toast('保存しました'); location.replace('#/s/'+saved.id);
+    }catch(err){ toast('保存できませんでした：'+errMsg(err)); sv.disabled=false; }
   };
   const del=document.getElementById('del');
   if(del) del.onclick=async()=>{
     const n=itemsOf(id).length;
     if(!(await ask(`シリーズ「${s.name}」と、その品目 ${n} 件をすべて削除します。元に戻せません。`))) return;
-    try{ await api.deleteSeries(id); await reload(); toast('削除しました'); location.replace('#/'); }catch(err){ toast('削除できませんでした：'+(err.message||err)); }
+    try{ await api.deleteSeries(id); await refreshAfter(()=>{ state.series=state.series.filter(x=>x.id!==id); state.items=state.items.filter(i=>i.series_id!==id); }); guard=null; toast('削除しました'); location.replace('#/'); }catch(err){ toast('削除できませんでした：'+(err.message||err)); }
   };
 }
 
@@ -977,6 +1071,7 @@ function menu(){
     <button class="btn" data-a="r">最新の状態にする</button>
     <button class="btn ghost" data-a="s">新しいシリーズを追加</button>
     <button class="btn ghost" data-a="f">出品文の定型文</button>
+    <button class="btn ghost" data-a="b">データを書き出す（控え）</button>
     ${MOCK?'<button class="btn ghost" data-a="m">お試しの変更をリセット</button>':'<button class="btn ghost" data-a="o">この端末からログアウト</button>'}
     <button class="btn ghost" data-a="x" style="border-color:transparent">閉じる</button></div>`;
   document.body.appendChild(el);
@@ -984,9 +1079,36 @@ function menu(){
     if(a==='r'){ await safe(reload); render(); toast('最新の状態にしました'); }
     if(a==='s') go('/edit/s/new');
     if(a==='f') settingsSheet();
+    if(a==='b') exportSheet();
     if(a==='m'){ try{localStorage.removeItem('tw_mock_db');}catch(_){} location.reload(); }
     if(a==='o'){ if(await ask('この端末からログアウトします。次回は合言葉が必要です。','ログアウト',false)){ await api.logout(); location.reload(); } }
   };
+}
+
+// 控えの書き出し。先に全データを読み、ボタンを押した瞬間に渡す（iPhoneは押した直後でないと共有を開けない）
+const csvCell = v => { let t=String(v??''); if(typeof v==='string' && /^[=+\-@\t\r]/.test(t)) t="'"+t; return /[",\r\n]/.test(t) ? '"'+t.replace(/"/g,'""')+'"' : t; };
+function toCsv(d){
+  const S=new Map(d.series.map(s=>[s.id,s])), B=new Map(d.brands.map(b=>[b.id,b]));
+  const rows=[['管理番号','ブランド','シリーズ','品目','仕様','色','買値','売値','在庫','メモ','要確認','参考新品価格','写真']];
+  for(const i of [...d.items].sort((a,b)=>String(a.code).localeCompare(b.code))){ const s=S.get(i.series_id), b=B.get(s?.brand_id);
+    rows.push([i.code,b?.name,s?.name,i.category,i.spec,i.color,i.buy,i.sell,i.stock,i.memo,i.needs_check,i.retail_price,(i.photos||[]).join(' ')]); }
+  return '\ufeff'+rows.map(r=>r.map(csvCell).join(',')).join('\r\n');
+}
+async function exportSheet(){
+  const el=document.createElement('div'); el.className='sheet-wrap';
+  el.innerHTML=`<div class="sheet"><p class="askmsg">データを読み込んでいます…</p><button class="btn" data-a="json" disabled>控えを保存（全データ）</button><button class="btn ghost" data-a="csv" disabled>表計算用を保存（CSV）</button><button class="btn ghost" data-a="x" style="border-color:transparent">閉じる</button></div>`;
+  document.body.appendChild(el); const msg=el.querySelector('.askmsg'); let files=null;
+  el.onclick=async e=>{ const a=e.target.dataset?.a; if(e.target===el||a==='x') return el.remove(); if(!files||!files[a]) return;
+    const f=files[a];
+    if(matchMedia('(pointer: coarse)').matches && navigator.canShare?.({files:[f]})){ try{ await navigator.share({files:[f]}); }catch(err){ if(err.name!=='AbortError') toast('保存できませんでした：'+errMsg(err)); } return; }
+    const u=URL.createObjectURL(f), l=document.createElement('a'); l.href=u; l.download=f.name; document.body.appendChild(l); l.click(); l.remove(); setTimeout(()=>URL.revokeObjectURL(u),6e4); };
+  try{
+    const d=await api.exportAll(); const n=new Date(), day=new Date(n-n.getTimezoneOffset()*6e4).toISOString().slice(0,10);
+    files={ json:new File([JSON.stringify({ app:'utsuwa-catalog', exported_at:n.toISOString(), ...d })],`utsuwa-catalog-${day}.json`,{type:'application/json'}),
+      csv:new File([toCsv(d)],`utsuwa-catalog-${day}.csv`,{type:'text/csv'}) };
+    msg.textContent=`品目 ${d.items.length}件・シリーズ ${d.series.length}件・在庫履歴 ${d.stock_log.length}件。買値を含むので保管先に注意してください（写真の画像は含みません）`;
+    el.querySelectorAll('button[disabled]').forEach(b=>b.disabled=false);
+  }catch(e){ msg.textContent='読み込めませんでした：'+errMsg(e); }
 }
 
 /* ---------- login & boot ---------- */
@@ -998,7 +1120,8 @@ function viewLogin(msg=''){
     <button class="btn" type="submit">入る</button><div class="err">${esc(msg)}</div></form></div>`;
   document.getElementById('lf').onsubmit=async e=>{
     e.preventDefault(); const pw=document.getElementById('pw').value;
-    try{ await api.login(pw); await boot(); }catch(err){ viewLogin('合言葉が違います'); }
+    try{ await api.login(pw); }catch(err){ return viewLogin(err.code==='invalid_credentials'||err.status===400 ? '合言葉が違います' : err.status===429 ? '試した回数が多すぎます。少し待ってからお試しください' : '通信できませんでした。電波を確かめてください'); }
+    await boot();
   };
 }
 async function safe(fn){ try{ return await fn(); }catch(e){ toast('読み込めませんでした：'+(e.message||e)); } }
@@ -1011,8 +1134,13 @@ async function boot(){
   catch(e){ if(/JWT|auth|401|permission/i.test(e.message||'')) return viewLogin(); $app.innerHTML=`<div class="empty-state"><b>読み込めませんでした</b>${esc(e.message||e)}<br><br><button class="btn ghost" onclick="location.reload()">再読み込み</button></div>`; return; }
   render();
 }
+// アプリに戻った時：データが変わっていた時だけ、表示位置と入力を保ったまま描き直す
 document.addEventListener('visibilitychange', async ()=>{
-  if(document.visibilityState==='visible' && state.loaded && !location.hash.startsWith('#/edit')){ await safe(reload); render(); }
+  if(document.visibilityState!=='visible' || !state.loaded || guard) return;
+  const snap=()=>JSON.stringify([state.brands,state.series,state.items]), before=snap();
+  await safe(reload);
+  if(guard || snap()===before) return;
+  if(document.getElementById('results')) drawResults(); else render();
 });
 if('serviceWorker' in navigator && !MOCK) navigator.serviceWorker.register('sw.js').catch(()=>{});
 boot();
