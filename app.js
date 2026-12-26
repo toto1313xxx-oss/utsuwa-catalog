@@ -308,18 +308,22 @@ function itemFacts(it){
   return r.length?`<dl class="desc-dl facts">${r.map(([k,v])=>`<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>`:'';
 }
 const SHIPS=['ネコポス・ゆうパケット（厚さ3cm以内）','宅急便コンパクト・ゆうパケットプラス','60サイズ','80サイズ','100サイズ','120サイズ以上'];
+const U=(u,inp)=>`<div class="u" data-u="${u}">${inp}</div>`;   // 単位を欄の右端に表示
+const REQ='<em class="req">必須</em>';
 function itemInfoFields(it){ const i=iInfo(it); const n=(k,ph)=>`<input name="i_${k}" inputmode="decimal" value="${esc(i[k]??'')}" placeholder="${ph}">`;
   return `<div class="sec">寸法・数量・発送</div>
-  <div class="three"><div class="field"><label>${isMouth(it)?'口径':'直径'} cm</label>${n('dia',isMouth(it)?'':'27')}</div><div class="field"><label>高さ cm</label>${n('h','')}</div><div class="field"><label>容量 ml</label>${n('cap','')}</div></div>
-  <div class="three"><div class="field"><label>幅 cm</label>${n('w','')}</div><div class="field"><label>奥行 cm</label>${n('d','')}</div><div class="field"><label>数量</label><input name="i_qty" value="${esc(i.qty||'')}" placeholder="ペア"></div></div>
+  <div class="three"><div class="field"><label>${isMouth(it)?'口径':'直径'}</label>${U('cm',n('dia',isMouth(it)?'':'27'))}</div><div class="field"><label>高さ</label>${U('cm',n('h',''))}</div><div class="field"><label>容量</label>${U('ml',n('cap',''))}</div></div>
+  <div class="three"><div class="field"><label>幅</label>${U('cm',n('w',''))}</div><div class="field"><label>奥行</label>${U('cm',n('d',''))}</div><div class="field"><label>数量</label><input name="i_qty" value="${esc(i.qty||'')}" placeholder="ペア"></div></div>
   <div class="field"><label>発送の目安</label><select name="i_ship"><option value="">—</option>${SHIPS.map(x=>`<option ${i.ship===x?'selected':''}>${x}</option>`).join('')}</select></div>`; }
 function readItemInfo(fd, base){ const o={...iInfo(base)}; const num=v=>{ v=String(v||'').replace(/[^0-9.]/g,''); return v?+v:''; };
   for(const k of ['dia','h','cap','w','d']){ const v=num(fd.get('i_'+k)); if(v==='') delete o[k]; else o[k]=v; }
   for(const k of ['qty','ship']){ const v=String(fd.get('i_'+k)||'').trim(); if(v) o[k]=v; else delete o[k]; }
   return o; }
-const S_FIELDS=[['en','英語名','Florentine Turquoise'],['code','柄コード','W2714'],['material','素材','ボーンチャイナ'],['technique','技法','手描き など'],['designer','デザイナー',''],['status','製造','現行品／製造終了'],['caution','注意','類似品に注意 など']];
+const S_FIELDS=[['en','英語名','Florentine Turquoise'],['code','柄コード','W2714'],['material','素材','ボーンチャイナ'],['technique','技法','手描き'],['designer','デザイナー',''],['status','製造','現行品／製造終了'],['caution','注意','類似品に注意']];
 function seriesInfoFields(s){ const i=sInfo(s);
-  return `<details class="opt" ${Object.keys(i).some(k=>k!=='src')?'open':''}><summary>シリーズのデータ（任意・確かなものだけ）</summary><div class="opt-b">${S_FIELDS.map(([k,l,ph])=>`<div class="field"><label>${l}</label><input name="si_${k}" value="${esc(i[k]||'')}" placeholder="${ph}"></div>`).join('')}
+  const f=([k,l,ph])=>`<div class="field"><label>${l}</label><input name="si_${k}" value="${esc(i[k]||'')}" placeholder="${ph}"${k==='code'?' autocapitalize="characters" spellcheck="false"':''}></div>`;
+  const [en,...rest]=S_FIELDS; const pairs=[]; for(let k=0;k<rest.length;k+=2) pairs.push(`<div class="two">${f(rest[k])}${rest[k+1]?f(rest[k+1]):''}</div>`);
+  return `<details class="opt" ${Object.keys(i).some(k=>k!=='src')?'open':''}><summary>シリーズのデータ（任意・確かなものだけ）</summary><div class="opt-b">${f(en)}${pairs.join('')}
   <div class="field"><label>英語の説明文</label><textarea name="si_desc_en" rows="4">${esc(i.desc_en||'')}</textarea></div></div></details>`; }
 function readSeriesInfo(fd, base){ const o={...sInfo(base)}; for(const k of [...S_FIELDS.map(f=>f[0]),'desc_en']){ const v=String(fd.get('si_'+k)||'').trim(); if(v) o[k]=v; else delete o[k]; } return o; }
 function settingsSheet(){   // 出品文の末尾に付ける店舗共通の定型文
@@ -804,16 +808,16 @@ async function editItem(idq){
     <div class="sec">写真</div>
     <div class="phgrid" id="phs"></div>
     <p class="hint">1枚目が一覧の表紙になります。×で外せます。</p>
-    <div class="field"><label>シリーズ</label><select name="series_id" required><option value="">選択してください</option>${seriesOpts}</select>
+    <div class="field"><label>シリーズ${REQ}</label><select name="series_id" required><option value="">選択してください</option>${seriesOpts}</select>
       <p class="hint">無いシリーズは <a href="#/edit/s/new" style="color:var(--gold)">新規シリーズを作成</a></p></div>
     <div class="two">
-      <div class="field"><label>品目</label><input name="category" list="cats" required value="${esc(it.category)}" placeholder="カップ＆ソーサー"><datalist id="cats">${cats.map(c=>`<option value="${esc(c)}">`).join('')}</datalist></div>
+      <div class="field"><label>品目${REQ}</label><input name="category" list="cats" required value="${esc(it.category)}" placeholder="カップ＆ソーサー"><datalist id="cats">${cats.map(c=>`<option value="${esc(c)}">`).join('')}</datalist></div>
       <div class="field"><label>仕様（サイズ・種類）</label><input name="spec" value="${esc(it.spec)}" placeholder="27cm / トリオ"></div>
     </div>
     <div class="three">
-      <div class="field"><label>買値</label><input name="buy" type="number" inputmode="numeric" min="0" step="100" required value="${esc(it.buy)}"></div>
-      <div class="field"><label>売値</label><input name="sell" type="number" inputmode="numeric" min="0" step="100" required value="${esc(it.sell)}"></div>
-      <div class="field"><label>在庫</label><input name="stock" type="number" inputmode="numeric" min="0" value="${it.stock??''}" placeholder="未"></div>
+      <div class="field"><label>買値${REQ}</label>${U('円',`<input name="buy" type="number" inputmode="numeric" min="0" step="1" required value="${esc(it.buy)}">`)}</div>
+      <div class="field"><label>売値${REQ}</label>${U('円',`<input name="sell" type="number" inputmode="numeric" min="0" step="1" required value="${esc(it.sell)}">`)}</div>
+      <div class="field"><label>在庫</label>${U('個',`<input name="stock" type="number" inputmode="numeric" min="0" step="1" value="${it.stock??''}" placeholder="未">`)}</div>
     </div>
     <div class="two">
       <div class="field"><label>色${it.color_est?'（写真から推定）':''}</label><select name="color"><option value="">未設定</option>${COLORS.map(([c])=>`<option ${it.color===c?'selected':''}>${c}</option>`).join('')}</select></div>
@@ -823,16 +827,16 @@ async function editItem(idq){
       ${hasItemInfo()?itemInfoFields(it):''}
       ${hasRetail()?`<div class="sec">参考新品価格</div>
       <p class="opt-note">同じ型・同じ寸法の現行品を確認できた時だけ入れてください。</p>
-      <div class="two"><div class="field"><label>新品価格（税込）</label><input name="retail_price" inputmode="numeric" value="${esc(it.retail_price??'')}" placeholder="例 18700"></div>
+      <div class="two"><div class="field"><label>新品価格（税込）</label>${U('円',`<input name="retail_price" inputmode="numeric" value="${esc(it.retail_price??'')}" placeholder="18700">`)}</div>
       <div class="field"><label>確認日</label><input name="retail_checked" type="date" value="${esc(it.retail_checked||'')}"></div></div>
-      <div class="field"><label>出典URL（公式・百貨店など）</label><input name="retail_src" type="url" value="${esc(it.retail_src||'')}" placeholder="https://"></div>`:''}
+      <div class="field"><label>出典URL（公式・百貨店など）</label><input name="retail_src" type="url" inputmode="url" autocapitalize="off" spellcheck="false" value="${esc(it.retail_src||'')}" placeholder="https://"></div>`:''}
     </div></details>`:''}
-    <div class="field"><label>要確認（空欄で解除）</label><input name="needs_check" value="${esc(it.needs_check)}"></div>
-    <div class="field"><label>管理番号</label><input name="code" value="${esc(it.code)}" placeholder="保存時に自動採番"></div>
-    <div class="actions">
-      <button class="btn" type="submit" id="sv">保存</button>
-      ${isNew?'':'<button class="btn danger" type="button" id="del">この品目を削除</button>'}
+    <div class="two">
+      <div class="field"><label>要確認（空欄で解除）</label><input name="needs_check" value="${esc(it.needs_check)}"></div>
+      <div class="field"><label>管理番号</label><input name="code" value="${esc(it.code)}" placeholder="自動で付けます" autocapitalize="characters" spellcheck="false"></div>
     </div>
+    <div class="savebar"><button class="btn" type="submit" id="sv">保存</button></div>
+    ${isNew?'':'<div class="actions"><button class="btn danger" type="button" id="del">この品目を削除</button></div>'}
   </form>
   <input type="file" id="cam" accept="image/*" capture="environment" hidden>
   <input type="file" id="lib" accept="image/*" multiple hidden>
@@ -851,7 +855,7 @@ async function editItem(idq){
     if(files.length) toast('写真を追加しました');
   };
   document.getElementById('cam').onchange=onFiles; document.getElementById('lib').onchange=onFiles;
-  document.getElementById('bk').onclick=()=>history.back();
+  formHelp(document.getElementById('f'), ()=>JSON.stringify(it.photos));
   document.getElementById('f').onsubmit=async e=>{
     e.preventDefault();
     const fd=new FormData(e.target);
@@ -875,6 +879,26 @@ async function editItem(idq){
   };
 }
 
+/* ---------- 入力欄の共通動作 ---------- */
+// ・Enterで保存されない（次の欄へ進む）・説明文の欄は文字量に合わせて伸びる
+// ・変更したままキャンセルしたら確認する・新品価格を入れたら確認日に今日を入れる
+function formHelp(f, extra){
+  const snap=()=>JSON.stringify([...new FormData(f)].filter(([,v])=>typeof v==='string'))+(extra?extra():'');
+  const first=snap();
+  const fields=()=>[...f.querySelectorAll('input:not([type=hidden]):not([type=checkbox]),select,textarea')].filter(e=>e.offsetParent&&!e.disabled);
+  f.addEventListener('keydown',e=>{
+    if(e.key!=='Enter'||e.isComposing||e.target.tagName==='TEXTAREA'||e.target.tagName==='BUTTON') return;
+    e.preventDefault(); const l=fields(), k=l.indexOf(e.target); if(l[k+1]) l[k+1].focus(); else e.target.blur();
+  });
+  f.querySelectorAll('input:not([type=date]):not([type=file])').forEach(e=>{ if(!e.enterKeyHint) e.enterKeyHint='next'; });
+  const grow=t=>{ t.style.height='auto'; t.style.height=Math.min(t.scrollHeight+2,window.innerHeight*0.6)+'px'; };
+  f.querySelectorAll('textarea').forEach(t=>{ grow(t); t.addEventListener('input',()=>grow(t)); });
+  f.querySelectorAll('details').forEach(d=>d.addEventListener('toggle',()=>d.querySelectorAll('textarea').forEach(grow)));
+  const rp=f.querySelector('[name=retail_price]'), rc=f.querySelector('[name=retail_checked]');
+  if(rp&&rc) rp.addEventListener('change',()=>{ if(rp.value.trim()&&!rc.value){ const d=new Date(); rc.value=new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10); } });
+  document.getElementById('bk').onclick=async()=>{ if(snap()!==first && !(await ask('変更が保存されていません。破棄して戻りますか？','破棄して戻る'))) return; history.back(); };
+}
+
 /* ---------- edit series ---------- */
 function editSeries(id){
   const isNew = id==='new';
@@ -891,18 +915,16 @@ function editSeries(id){
     <div class="field"><label>ブランド</label><select name="brand_id">${state.brands.map(b=>`<option value="${b.id}" ${b.id===s.brand_id?'selected':''}>${esc(b.name)}</option>`).join('')}<option value="new">＋ 新しいブランド…</option></select></div>
     <div class="two" id="nb" hidden>
       <div class="field"><label>ブランド名</label><input name="bname" placeholder="ロイヤルコペンハーゲン"></div>
-      <div class="field"><label>管理番号の頭（英字2〜3）</label><input name="bcode" placeholder="RC" maxlength="4" style="text-transform:uppercase"></div>
+      <div class="field"><label>管理番号の頭（英字2〜3）</label><input name="bcode" placeholder="RC" maxlength="4" autocapitalize="characters" spellcheck="false" style="text-transform:uppercase"></div>
     </div>
-    <div class="field"><label>シリーズ名</label><input name="name" required value="${esc(s.name)}"></div>
+    <div class="field"><label>シリーズ名${REQ}</label><input name="name" required value="${esc(s.name)}"></div>
     <div class="field"><label>メモ（アンティーク等・タイルに表示）</label><input name="memo" value="${esc(s.memo)}"></div>
     ${hasDesc()?`<div class="field"><label>シリーズの説明文（カタログ・出品文に使います）</label><textarea name="description" rows="5">${esc(s.description||'')}</textarea></div>`:''}
     ${hasInfo()?seriesInfoFields(s):''}
     <div class="sec">表紙写真</div>
     <div class="phgrid" id="hero"></div>
-    <div class="actions">
-      <button class="btn" type="submit" id="sv">保存</button>
-      ${isNew?'':'<button class="btn danger" type="button" id="del">このシリーズを削除</button>'}
-    </div>
+    <div class="savebar"><button class="btn" type="submit" id="sv">保存</button></div>
+    ${isNew?'':'<div class="actions"><button class="btn danger" type="button" id="del">このシリーズを削除</button></div>'}
   </form><input type="file" id="lib" accept="image/*" hidden></main>`;
   const drawHero = () => {
     const opts = [...new Set([s.hero_photo, ...photos].filter(Boolean))];
@@ -915,7 +937,7 @@ function editSeries(id){
   document.getElementById('lib').onchange=async e=>{ const f=e.target.files[0]; e.target.value=''; if(!f) return; toast('アップロード中…'); try{ s.hero_photo=await api.upload(f); drawHero(); }catch(err){ toast('アップロード失敗：'+(err.message||err)); } };
   const sel=document.querySelector('[name=brand_id]');
   sel.onchange=()=>{ document.getElementById('nb').hidden = sel.value!=='new'; };
-  document.getElementById('bk').onclick=()=>history.back();
+  formHelp(document.getElementById('f'), ()=>s.hero_photo||'');
   document.getElementById('f').onsubmit=async e=>{
     e.preventDefault(); const fd=new FormData(e.target); const sv=document.getElementById('sv'); sv.disabled=true;
     try{
