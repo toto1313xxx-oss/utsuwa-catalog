@@ -500,3 +500,24 @@ main{padding-bottom:calc(88px + var(--safe-b))}  /* 最後の行が右下のボ�
 .desc-note{font-size:12px!important;color:var(--mute)!important}
 
 .s-mkt{margin-top:12px}
+
+/* ---- 統合後のUI見直し ---- */
+.search .camq svg{position:static}   /* 検索アイコン用の絶対配置を打ち消し、ボタンの中央に */
+.s-mkt{margin-top:14px;display:flex;justify-content:center}
+.s-mkt .rt-q{display:inline-flex;align-items:center;height:36px;padding:0 16px;border-radius:18px;border:1px solid var(--navy);color:var(--navy);font-size:12.5px;text-decoration:none;background:var(--paper)}
+.about-h{font-family:var(--serif);font-size:13px;letter-spacing:.24em;color:var(--ink2);font-weight:600;margin:28px 6px 0;display:flex;align-items:center;gap:10px}
+.about-h::after{content:"";flex:1;height:1px;background:var(--line)}
+.about-h+.desc{margin-top:10px}
+.retail .rt-lab{font-size:11.5px;color:var(--mute)}
+details.opt{border:1px solid var(--line);border-radius:14px;background:var(--paper);padding:0 14px}
+details.opt[open]{padding-bottom:14px}
+details.opt>summary{list-style:none;cursor:pointer;min-height:48px;display:flex;align-items:center;justify-content:space-between;font-size:13px;color:var(--ink2);letter-spacing:.06em}
+details.opt>summary::-webkit-details-marker{display:none}
+details.opt>summary::after{content:"";width:8px;height:8px;border-right:2px solid var(--goldtx);border-bottom:2px solid var(--goldtx);transform:rotate(45deg) translateY(-2px);transition:transform .2s}
+details.opt[open]>summary::after{transform:rotate(-135deg)}
+details.opt .field input,details.opt .field select,details.opt .field textarea{background:#fff}
+.opt-note{margin:-6px 2px 0;font-size:12px;color:var(--mute);line-height:1.6}
+.opt-b{display:grid;gap:12px;padding-top:2px}
+.opt-b .sec{margin-top:6px}
+[hidden]{display:none!important}   /* display指定のある要素でも hidden 属性で確実に隠す */
+.form{grid-template-columns:minmax(0,1fr)} .form>*,details.opt{min-width:0}   /* 中身の幅で列が広がらないように */

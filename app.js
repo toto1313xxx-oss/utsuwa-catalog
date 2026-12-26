@@ -256,12 +256,12 @@ function marketLinks(it){
 const mercariLink=(q,label)=>`<a class="rt-q" href="https://jp.mercari.com/search?keyword=${encodeURIComponent(q)}&status=sold_out" target="_blank" rel="noopener noreferrer">${label}</a>`;
 function seriesMarket(s){   // シリーズ画面：品目を絞らず、ブランド＋シリーズで売り切れを見る
   const b=brandById(s?.brand_id);
-  return `<div class="retail s-mkt"><div class="rt-btns">${mercariLink([b?.name, OFFICIAL[s?.name]||s?.name].filter(Boolean).join(' '),'メルカリ売り切れ相場（シリーズ全体）')}</div></div>`;
+  return `<div class="s-mkt">${mercariLink([b?.name, OFFICIAL[s?.name]||s?.name].filter(Boolean).join(' '),'メルカリ売り切れ相場（シリーズ全体）')}</div>`;
 }
 function retailHtml(it){
   const q=encodeURIComponent(listingTitle(it)+' 価格');
   const has = it.retail_price!=null && it.retail_price!=='';
-  return `<div class="retail"><div class="rt-l"><i>参考新品価格</i>${has?`<b class="num">${yen(it.retail_price)}</b><small>${it.retail_checked?esc(it.retail_checked)+' 確認':''}${/^https:\/\//.test(it.retail_src||'')?` ・ <a href="${esc(it.retail_src)}" target="_blank" rel="noopener noreferrer">出典</a>`:''}</small>`:'<small>未登録（同じ型・同じ寸法の現行品が確認できた時だけ、編集画面で入れてください）</small>'}</div>
+  return `<div class="retail"><div class="rt-l"><i>相場・参考価格</i>${has?`<span class="rt-lab">参考新品価格</span><b class="num">${yen(it.retail_price)}</b><small>${it.retail_checked?esc(it.retail_checked)+' 確認':''}${/^https:\/\//.test(it.retail_src||'')?` ・ <a href="${esc(it.retail_src)}" target="_blank" rel="noopener noreferrer">出典</a>`:''}</small>`:'<small>参考新品価格：未登録</small>'}</div>
     <div class="rt-btns"><a class="rt-q" href="https://www.google.com/search?q=${q}" target="_blank" rel="noopener noreferrer">新品価格を調べる</a>${marketLinks(it)}</div></div>`;
 }
 async function copyText(t){
@@ -307,18 +307,18 @@ function itemFacts(it){
 }
 const SHIPS=['ネコポス・ゆうパケット（厚さ3cm以内）','宅急便コンパクト・ゆうパケットプラス','60サイズ','80サイズ','100サイズ','120サイズ以上'];
 function itemInfoFields(it){ const i=iInfo(it); const n=(k,ph)=>`<input name="i_${k}" inputmode="decimal" value="${esc(i[k]??'')}" placeholder="${ph}">`;
-  return `<div class="sec">寸法・数量・発送（任意）</div>
+  return `<div class="sec">寸法・数量・発送</div>
   <div class="three"><div class="field"><label>直径 cm</label>${n('dia','27')}</div><div class="field"><label>高さ cm</label>${n('h','')}</div><div class="field"><label>容量 ml</label>${n('cap','')}</div></div>
-  <div class="three"><div class="field"><label>幅 cm（角皿）</label>${n('w','')}</div><div class="field"><label>奥行 cm</label>${n('d','')}</div><div class="field"><label>数量</label><input name="i_qty" value="${esc(i.qty||'')}" placeholder="ペア・5客 など"></div></div>
+  <div class="three"><div class="field"><label>幅 cm</label>${n('w','')}</div><div class="field"><label>奥行 cm</label>${n('d','')}</div><div class="field"><label>数量</label><input name="i_qty" value="${esc(i.qty||'')}" placeholder="ペア"></div></div>
   <div class="field"><label>発送の目安</label><select name="i_ship"><option value="">—</option>${SHIPS.map(x=>`<option ${i.ship===x?'selected':''}>${x}</option>`).join('')}</select></div>`; }
 function readItemInfo(fd, base){ const o={...iInfo(base)}; const num=v=>{ v=String(v||'').replace(/[^0-9.]/g,''); return v?+v:''; };
   for(const k of ['dia','h','cap','w','d']){ const v=num(fd.get('i_'+k)); if(v==='') delete o[k]; else o[k]=v; }
   for(const k of ['qty','ship']){ const v=String(fd.get('i_'+k)||'').trim(); if(v) o[k]=v; else delete o[k]; }
   return o; }
-const S_FIELDS=[['en','英語名','Florentine Turquoise'],['code','柄コード','W2714'],['material','素材','ボーンチャイナ'],['technique','技法','転写・手描き'],['designer','デザイナー',''],['status','製造','現行品／製造終了'],['caution','注意','類似品に注意 など']];
+const S_FIELDS=[['en','英語名','Florentine Turquoise'],['code','柄コード','W2714'],['material','素材','ボーンチャイナ'],['technique','技法','手描き など'],['designer','デザイナー',''],['status','製造','現行品／製造終了'],['caution','注意','類似品に注意 など']];
 function seriesInfoFields(s){ const i=sInfo(s);
-  return `<div class="sec">シリーズのデータ（任意・確かなものだけ）</div>${S_FIELDS.map(([k,l,ph])=>`<div class="field"><label>${l}</label><input name="si_${k}" value="${esc(i[k]||'')}" placeholder="${ph}"></div>`).join('')}
-  <div class="field"><label>英語の説明文</label><textarea name="si_desc_en" rows="4">${esc(i.desc_en||'')}</textarea></div>`; }
+  return `<details class="opt" ${Object.keys(i).some(k=>k!=='src')?'open':''}><summary>シリーズのデータ（任意・確かなものだけ）</summary><div class="opt-b">${S_FIELDS.map(([k,l,ph])=>`<div class="field"><label>${l}</label><input name="si_${k}" value="${esc(i[k]||'')}" placeholder="${ph}"></div>`).join('')}
+  <div class="field"><label>英語の説明文</label><textarea name="si_desc_en" rows="4">${esc(i.desc_en||'')}</textarea></div></div></details>`; }
 function readSeriesInfo(fd, base){ const o={...sInfo(base)}; for(const k of [...S_FIELDS.map(f=>f[0]),'desc_en']){ const v=String(fd.get('si_'+k)||'').trim(); if(v) o[k]=v; else delete o[k]; } return o; }
 function settingsSheet(){   // 出品文の末尾に付ける店舗共通の定型文
   const el=document.createElement('div'); el.className='sheet-wrap';
@@ -674,12 +674,12 @@ function viewSeries(id){
       <h1>${esc(s.name)}</h1>
       <div class="stats num"><span>${items.length} 品目</span><span>在庫 計 ${stock}</span></div>
       ${s.memo?`<span class="memo">${esc(s.memo)}</span>`:''}
+      ${seriesMarket(s)}
     </div>
-    ${seriesMarket(s)}
-    ${descBlock(s)}
     ${Object.keys(groups).length>1?`<nav class="catnav">${Object.keys(groups).sort((a,b)=>catOrder(a)-catOrder(b)).map((c,k)=>`<button data-jump="c${k}">${esc(c)}<span class="num">${groups[c].length}</span></button>`).join('')}</nav>`:''}
     ${Object.keys(groups).sort((a,b)=>catOrder(a)-catOrder(b)).map((c,k)=>`
       <section class="cat" id="c${k}"><h2>${esc(c)}</h2><div class="rows">${groups[c].map(it=>rowHtml(it)).join('')}</div></section>`).join('') || '<div class="empty-state"><b>品目がありません</b>右上の＋から追加できます</div>'}
+    ${hasDesc()&&s.description?`<h2 class="about-h">このシリーズについて</h2>`:''}${descBlock(s)}
   </main>`;
   document.getElementById('bk').onclick=()=>go('/');
   document.getElementById('ed').onclick=()=>go('/edit/s/'+id);
@@ -760,10 +760,10 @@ function viewItem(id){
       <div class="sell"><i>売値</i><b>${yen(it.sell)}</b></div>
       <div class="wide"><i>粗利</i><b>${yen(mg)}<small style="font-size:12px;color:var(--mute);font-weight:500">　${rate}%</small></b></div>
     </div>
-    ${itemFacts(it)}
-    ${hasRetail()?retailHtml(it):`<div class="retail"><div class="rt-btns">${marketLinks(it)}</div></div>`}
     <div class="stockcard"><i>在庫</i>${stepHtml(it,true)}</div>
     ${it.memo?`<div class="note">${esc(it.memo)}</div>`:''}
+    ${itemFacts(it)}
+    ${hasRetail()?retailHtml(it):`<div class="retail"><div class="rt-btns">${marketLinks(it)}</div></div>`}
     ${descBlock(s)}
     ${listingHtml(it)}
     <div class="hist"><h3>在庫の履歴</h3><div id="hist"><div class="muted">読み込み中…</div></div></div>
@@ -816,12 +816,15 @@ async function editItem(idq){
     <div class="two">
       <div class="field"><label>色${it.color_est?'（写真から推定）':''}</label><select name="color"><option value="">未設定</option>${COLORS.map(([c])=>`<option ${it.color===c?'selected':''}>${c}</option>`).join('')}</select></div>
       <div class="field"><label>メモ</label><input name="memo" value="${esc(it.memo)}" placeholder="共箱 など"></div>
+    </div>
+    ${hasItemInfo()||hasRetail()?`<details class="opt" ${Object.keys(iInfo(it)).length||(it.retail_price!=null&&it.retail_price!=='')?'open':''}><summary>寸法・発送・参考新品価格（任意）</summary><div class="opt-b">
       ${hasItemInfo()?itemInfoFields(it):''}
-      ${hasRetail()?`<div class="sec">参考新品価格（任意）</div>
-      <div class="two"><div class="field"><label>新品価格（円・税込）</label><input name="retail_price" inputmode="numeric" value="${esc(it.retail_price??'')}" placeholder="同じ型・寸法の現行品のみ"></div>
+      ${hasRetail()?`<div class="sec">参考新品価格</div>
+      <p class="opt-note">同じ型・同じ寸法の現行品を確認できた時だけ入れてください。</p>
+      <div class="two"><div class="field"><label>新品価格（税込）</label><input name="retail_price" inputmode="numeric" value="${esc(it.retail_price??'')}" placeholder="例 18700"></div>
       <div class="field"><label>確認日</label><input name="retail_checked" type="date" value="${esc(it.retail_checked||'')}"></div></div>
       <div class="field"><label>出典URL（公式・百貨店など）</label><input name="retail_src" type="url" value="${esc(it.retail_src||'')}" placeholder="https://"></div>`:''}
-    </div>
+    </div></details>`:''}
     <div class="field"><label>要確認（空欄で解除）</label><input name="needs_check" value="${esc(it.needs_check)}"></div>
     <div class="field"><label>管理番号</label><input name="code" value="${esc(it.code)}" placeholder="保存時に自動採番"></div>
     <div class="actions">
