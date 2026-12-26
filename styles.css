@@ -428,3 +428,75 @@ main{padding-bottom:calc(88px + var(--safe-b))}  /* 最後の行が右下のボ�
 
 .ps-again{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}
 .ps-again .pschip{height:36px}
+/* ---- 商品説明（カタログ文・出品用説明文） ---- */
+.desc{margin:16px 4px 4px;padding:16px 18px;background:var(--paper);border-radius:var(--r);border:1px solid var(--line)}
+.desc-s{margin:0;font-family:var(--serif);font-size:14.5px;line-height:1.95;color:var(--ink);letter-spacing:.02em}
+.desc-b{margin-top:12px;border-top:1px solid var(--line);padding-top:10px}
+.desc-b summary{cursor:pointer;font-size:12.5px;color:var(--goldtx);letter-spacing:.08em;list-style:none;display:flex;align-items:center;gap:6px;min-height:32px}
+.desc-b summary::-webkit-details-marker{display:none}
+.desc-b summary::before{content:"＋";font-size:12px}
+.desc-b[open] summary::before{content:"－"}
+.desc-b p{margin:6px 0 0;font-size:13px;line-height:1.85;color:var(--ink2)}
+.listing{margin-top:18px;padding:16px;background:var(--paper);border-radius:var(--r);border:1px solid var(--line)}
+.listing h3{margin:0;font-family:var(--serif);font-size:15px;letter-spacing:.12em}
+.lst-row{display:flex;align-items:center;gap:10px;margin:8px 0}
+.lst-row label{flex:none;width:6.5em;font-size:12.5px;color:var(--ink2)}
+.lst-row select{flex:1;min-width:0;height:40px;border-radius:10px;border:1px solid var(--line);background:#fff;padding:0 10px}
+.lst-row.col{flex-direction:column;align-items:stretch;gap:4px}
+.lst-row.col label{width:auto}
+.lst-row textarea{border-radius:10px;border:1px solid var(--line);background:#fff;padding:8px 10px;resize:vertical;min-height:52px}
+.lst-prev{margin-top:10px;border-radius:10px;background:var(--bg);padding:10px 12px;max-height:260px;overflow:auto}
+.lst-t{font-weight:700;font-size:13px;margin-bottom:6px;color:var(--ink)}
+.lst-prev pre{margin:0;white-space:pre-wrap;word-break:break-word;font:12.5px/1.75 var(--sans);color:var(--ink2)}
+.lst-btns{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
+.lst-btns .btn{flex:1;min-width:140px;height:44px}
+.btn.ghost{background:transparent;color:var(--navy);border:1px solid var(--navy)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.lst-help{margin:8px 0 0;font-size:12px;color:var(--mute)}
+.retail{margin-top:12px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:10px 14px}
+.retail .rt-l{flex:1;min-width:180px;display:flex;flex-direction:column;gap:2px}
+.retail i{font-style:normal;font-size:11.5px;color:var(--mute);letter-spacing:.1em}
+.retail b{font-family:var(--latin);font-size:20px;color:var(--ink)}
+.retail small{font-size:11.5px;color:var(--mute);line-height:1.6}
+.retail small a{color:var(--goldtx)}
+.retail .rt-q{flex:none;display:inline-flex;align-items:center;height:36px;padding:0 14px;border-radius:18px;border:1px solid var(--navy);color:var(--navy);font-size:12.5px;text-decoration:none}
+.lst-btns .btn{min-width:150px;padding:0 12px;letter-spacing:.04em;font-size:14px;white-space:nowrap}   /* 2つ並ばない幅では縦に並べる */
+/* ---- 追記：データ表・状態チェック・相場リンク ---- */
+.desc-dl{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin:14px 0 0;padding-top:12px;border-top:1px solid var(--line);font-size:13px}
+.desc-dl dt{color:var(--mute);white-space:nowrap}
+.desc-dl dd{margin:0;color:var(--ink);word-break:break-word}
+.desc-dl.facts{margin:12px 4px 0;padding:12px 16px;border:1px solid var(--line);border-radius:12px;background:var(--paper)}
+.desc-m{margin-top:8px!important}
+.desc-m b{color:var(--ink);font-weight:600}
+.desc-src{margin:10px 0 0;font-size:11.5px;color:var(--mute)}
+.desc-src a{color:var(--goldtx);margin-right:6px;display:inline-block;min-width:20px;min-height:24px;line-height:24px;text-align:center}
+.lst-sub{margin:12px 0 4px;font-size:12.5px;color:var(--ink2)}
+.lst-checks{display:flex;flex-wrap:wrap;gap:6px}
+.lst-checks .ck{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 12px;border:1px solid var(--line);border-radius:18px;background:#fff;font-size:13px;cursor:pointer}
+.lst-checks .ck input{width:16px;height:16px;accent-color:var(--navy);margin:0}
+.lst-checks .ck:has(input:checked){border-color:var(--navy);background:rgba(18,26,49,.06)}
+.lst-row input{flex:1;min-width:0;height:40px;border-radius:10px;border:1px solid var(--line);background:#fff;padding:0 10px}
+.rt-btns{display:flex;gap:8px;flex-wrap:wrap}
+.retail .rt-btns:only-child{width:100%}
+.stf{width:100%;border-radius:12px;border:1px solid var(--line);padding:10px 12px;margin-bottom:10px;font:13px/1.7 var(--sans);resize:vertical;background:#fff}
+.lst-row.col input{flex:none;height:40px}   /* 縦並びで flex:1 だと高さが潰れる */
+.desc-src a{min-width:32px;min-height:32px;line-height:32px;border-radius:16px}
+.desc-src a:active{background:rgba(176,141,76,.14)}
+.three{grid-template-columns:repeat(3,minmax(0,1fr))}.three .field label{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.field input,.field select{min-width:0}   /* 320px幅でも3列が収まる */
+
+/* 出品用は普段たたむ */
+.listing>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:10px;min-height:44px;margin:-8px 0;padding-right:28px;position:relative}
+.listing>summary::-webkit-details-marker{display:none}
+.listing>summary::after{content:"";position:absolute;right:6px;top:50%;width:9px;height:9px;border-right:2px solid var(--gold,#b08d4c);border-bottom:2px solid var(--gold,#b08d4c);transform:translateY(-70%) rotate(45deg);transition:transform .2s}
+.listing[open]>summary::after{transform:translateY(-30%) rotate(-135deg)}
+.lst-sum{font-size:12px;color:var(--mute);flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.listing[open] .lst-sum{display:none}
+.lst-body{margin-top:18px}
+
+/* 裏印ガイド */
+.desc-dl.guide{grid-template-columns:5.8em 1fr;gap:8px 10px;margin-top:8px;padding-top:8px}
+.desc-dl.guide dt{white-space:normal;font-size:12px;line-height:1.7;color:var(--goldtx);font-variant-numeric:tabular-nums}
+.desc-dl.guide dd{line-height:1.7}
+.desc-note{font-size:12px!important;color:var(--mute)!important}
+
+.s-mkt{margin-top:12px}
