@@ -225,7 +225,6 @@ function descBlock(s){   // シリーズ紹介＋データ表＋ブランド紹�
   if(!sd && !bd && !rows.length) return '';
   return `<section class="desc">${sd?`<p class="desc-s">${esc(sd)}</p>`:''}
     ${rows.length?`<dl class="desc-dl">${rows.map(([k,v])=>`<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>`:''}
-    ${si.desc_en?`<details class="desc-b"><summary>English</summary><p lang="en">${esc(si.desc_en)}</p></details>`:''}
     ${bd?`<details class="desc-b"><summary>${esc(b.title||b.name)}について</summary><p>${esc(bd)}</p>${bi.marks?`<p class="desc-m"><b>裏印の見分け方</b>　${esc(bi.marks)}</p>`:''}</details>`:''}
     ${Array.isArray(bi.guide)&&bi.guide.length?`<details class="desc-b"><summary>裏印で年代・産地を見る</summary><dl class="desc-dl guide">${bi.guide.map(g=>Array.isArray(g)?`<dt>${esc(g[0])}</dt><dd>${esc(g[1])}</dd>`:'').join('')}</dl><p class="desc-note">目安です。年代は他の特徴（形・柄番号・状態）と合わせて判断してください。</p></details>`:''}
     ${(si.src||[]).length?`<p class="desc-src">出典：${si.src.map((u,k)=>/^https:\/\//.test(u)?`<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${k+1}</a>`:'').join(' ')}</p>`:''}
@@ -268,27 +267,6 @@ function listingText(it, L){   // L = {cond, flaws:Set, flawNote, accs:Set, mark
   if(state.settings?.footer?.trim()) out.push(state.settings.footer.trim());
   out.push(keywordsOf(it));
   return out.join('\n\n').replace(/\n{3,}/g,'\n\n');
-}
-function listingTextEn(it, L){
-  const s=seriesById(it.series_id), b=brandById(s?.brand_id), si=sInfo(s), bi=bInfo(b);
-  const condEn={'新品、未使用':'New, unused','未使用に近い':'Like new','目立った傷や汚れなし':'No noticeable scratches or stains','やや傷や汚れあり':'Some scratches or stains','傷や汚れあり':'Scratches or stains','全体的に状態が悪い':'Poor overall condition'};
-  const flEn={chip:'chips',crack:'cracks',scratch:'scuffs',gold:'gold wear',crazing:'crazing',stain:'stains',repair:'repairs',wear:'signs of use'};
-  const accEn={tomobako:'original box',box:'outer box',paper:'leaflet',none:'no accessories'};
-  const i=iInfo(it); const p=[];
-  if(si.desc_en) p.push(si.desc_en);
-  if(bi.intro_en) p.push(bi.intro_en);
-  const CAT_EN={'カップ＆ソーサー':'Cup & saucer','プレート':'Plate','マグカップ':'Mug','ボウル':'Bowl','ポット':'Teapot','クリーマー':'Creamer','シュガーポット':'Sugar bowl','蓋物':'Covered box','ボンボニエール':'Bonbonniere','トレイ':'Tray','ベース':'Vase','花瓶':'Vase','大皿':'Platter','オブジェ':'Object','カップ':'Cup','サンドイッチトレイ':'Sandwich tray','チュリーン':'Tureen','グレービーボード':'Gravy boat','ティーセット':'Tea set','箸置き':'Chopstick rest','シガレットカップ':'Cigarette cup','特大マグ':'Large mug'};
-  const VEN={'グリーン':'Green','ブルー':'Blue','オレンジ':'Orange','ピンク':'Pink','プレイン':'Plain','ハーフレース':'Half Lace','フルレース':'Full Lace','ダブルレース':'Double Lace'};
-  const [vv]=splitVariant(it.spec);
-  p.push(`Brand: ${bi.en||b?.name||''}`, `Pattern: ${(si.en||s?.name||'')}${vv&&VEN[vv]?' '+VEN[vv]:''}`, `Item: ${CAT_EN[it.category]||it.category||''}`);
-  const sz=[i.dia&&`${isMouth(it)?'rim diameter':'diameter'} approx. ${i.dia} cm`, i.w&&i.d&&`width approx. ${i.w} x depth approx. ${i.d} cm`, i.h&&`height approx. ${i.h} cm`, i.cap&&`capacity approx. ${i.cap} ml`].filter(Boolean).join(', '); if(sz) p.push(`Size: ${sz}`);
-  const MAT_EN={'ボーンチャイナ':'Bone china','硬質磁器':'Hard-paste porcelain','磁器':'Porcelain','ジャスパー（無釉の炻器）':'Jasperware (unglazed stoneware)','ブラックバサルト（無釉の黒い炻器）':'Black basalt (unglazed black stoneware)'};
-  const m2=si.material||bi.material; if(m2&&MAT_EN[m2]) p.push(`Material: ${MAT_EN[m2]}`);
-  p.push(`Condition: ${condEn[L.cond]||'-'}`);
-  const fl=[...L.flaws].map(k=>flEn[k]).filter(Boolean); const fnote=L.flawNote?.trim()||'';
-  p.push(`Details: ${fl.length?fl.join(', '):fnote||flawMissing(L)?'see the note':'no noticeable chips, cracks or scuffs'}`); if(fnote) p.push(`Note on flaws (in Japanese): ${fnote}`);
-  const ac=[...L.accs].map(k=>accEn[k]).filter(Boolean); if(ac.length) p.push(`Accessories: ${ac.join(', ')}`);
-  return p.join('\n');
 }
 function listingTitle(it){   // 例：ヘレンド アポニー・グリーン プレート 13.5cm（色・レースの種類はシリーズ名の直後）
   const s=seriesById(it.series_id), b=brandById(s?.brand_id); const [v,rest]=splitVariant(it.spec);
@@ -334,7 +312,7 @@ function listingHtml(it){
     <div class="lst-checks" id="laccs">${ACCS.map(([k,v])=>`<label class="ck"><input type="checkbox" value="${k}" ${hasBox&&k==='tomobako'?'checked':''}><span>${v}</span></label>`).join('')}</div>
     <div class="lst-row col"><label for="lnote">補足（任意）</label><textarea id="lnote" rows="2" placeholder="例：2客セットです"></textarea></div>
     <div class="lst-prev"><div class="lst-t" id="ltitle"></div><pre id="lprev"></pre></div>
-    <div class="lst-btns"><button type="button" class="btn ghost" id="lct">商品名をコピー</button><button type="button" class="btn" id="lcd" disabled>説明文をコピー</button><button type="button" class="btn ghost" id="lce" disabled>英語の説明文をコピー</button></div>
+    <div class="lst-btns"><button type="button" class="btn ghost" id="lct">商品名をコピー</button><button type="button" class="btn" id="lcd" disabled>説明文をコピー</button></div>
     <p class="lst-help" id="lhelp"></p>
     <button type="button" class="btn ghost" id="lclr">入力を消す</button>
   </div>
@@ -355,13 +333,12 @@ function bindListing(it){
   const ready=l=>!!(l.cond && l.mark && l.accs.size && !flawMissing(l));
   // 「付属品なし」は他と同時に選べない
   $('laccs').addEventListener('change',e=>{ if(e.target.value==='none'&&e.target.checked) $('laccs').querySelectorAll('input').forEach(x=>{ if(x.value!=='none') x.checked=false; }); else if(e.target.checked) $('laccs').querySelector('input[value=none]').checked=false; });
-  const upd=()=>{ const l=L(); $('ltitle').textContent=listingTitle(it); $('lprev').textContent=listingText(it,l); const ok=ready(l); $('lcd').disabled=!ok; $('lce').disabled=!ok; $('lhelp').hidden=ok;
+  const upd=()=>{ const l=L(); $('ltitle').textContent=listingTitle(it); $('lprev').textContent=listingText(it,l); const ok=ready(l); $('lcd').disabled=!ok; $('lhelp').hidden=ok;
     $('lhelp').textContent = flawMissing(l) ? `「${l.cond}」の時は、気になる点に印を付けるか、場所・程度を書いてください。` : '状態・裏印・付属品を選ぶとコピーできます。実物を確かめてから選んでください。'; };
   const onIn=()=>{ upd(); keep(); }; $('lst').addEventListener('input',onIn); $('lst').addEventListener('change',onIn); upd();
   const done=(b,ok,lab)=>{ b.textContent=ok?'コピーしました':'コピーできませんでした'; setTimeout(()=>b.textContent=lab,1600); };
   $('lct').onclick=async()=>done($('lct'),await copyText(listingTitle(it)),'商品名をコピー');
   $('lcd').onclick=async()=>{ if($('lcd').disabled) return; done($('lcd'),await copyText(listingText(it,L())),'説明文をコピー'); };
-  $('lce').onclick=async()=>{ if($('lce').disabled) return; done($('lce'),await copyText(listingTextEn(it,L())),'英語の説明文をコピー'); };
 }
 function itemFacts(it){
   const i=iInfo(it); const sz=sizeText(it); const r=[['サイズ',sz],['数量',i.qty],['発送の目安',i.ship]].filter(x=>x[1]);
@@ -389,9 +366,8 @@ const S_FIELDS=[['en','英語名','Florentine Turquoise'],['code','柄コード'
 function seriesInfoFields(s){ const i=sInfo(s);
   const f=([k,l,ph])=>`<div class="field"><label>${l}</label><input name="si_${k}" value="${esc(i[k]||'')}" placeholder="${ph}"${k==='code'?' autocapitalize="characters" spellcheck="false"':''}></div>`;
   const [en,...rest]=S_FIELDS; const pairs=[]; for(let k=0;k<rest.length;k+=2) pairs.push(`<div class="two">${f(rest[k])}${rest[k+1]?f(rest[k+1]):''}</div>`);
-  return `<details class="opt" ${Object.keys(i).some(k=>k!=='src')?'open':''}><summary>シリーズのデータ（任意・確かなものだけ）</summary><div class="opt-b">${f(en)}${pairs.join('')}
-  <div class="field"><label>英語の説明文</label><textarea name="si_desc_en" rows="4">${esc(i.desc_en||'')}</textarea></div></div></details>`; }
-function readSeriesInfo(fd, base){ const o={...sInfo(base)}; for(const k of [...S_FIELDS.map(f=>f[0]),'desc_en']){ const v=String(fd.get('si_'+k)||'').trim(); if(v) o[k]=v; else delete o[k]; } return o; }
+  return `<details class="opt" ${Object.keys(i).some(k=>k!=='src')?'open':''}><summary>シリーズのデータ（任意・確かなものだけ）</summary><div class="opt-b">${f(en)}${pairs.join('')}</div></details>`; }
+function readSeriesInfo(fd, base){ const o={...sInfo(base)}; for(const k of S_FIELDS.map(f=>f[0])){ const v=String(fd.get('si_'+k)||'').trim(); if(v) o[k]=v; else delete o[k]; } return o; }
 function settingsSheet(){   // 出品文の末尾に付ける店舗共通の定型文
   const el=document.createElement('div'); el.className='sheet-wrap';
   el.innerHTML=`<div class="sheet"><p class="askmsg">出品文の末尾に付ける定型文</p>
