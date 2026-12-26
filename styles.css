@@ -474,3 +474,5 @@ main{padding-bottom:calc(88px + var(--safe-b))}  /* 最後の行が右下のボ�
 .desc-dl.guide dt{white-space:normal;font-size:12px;line-height:1.7;color:var(--goldtx);font-variant-numeric:tabular-nums}
 .desc-dl.guide dd{line-height:1.7}
 .desc-note{font-size:12px!important;color:var(--mute)!important}
+
+.s-mkt{margin-top:12px}

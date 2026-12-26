@@ -250,7 +250,12 @@ const hasRetail = () => hasCol(state.items,'retail_price');
 function marketLinks(it){
   const s=seriesById(it.series_id), b=brandById(s?.brand_id); const [v]=splitVariant(it.spec);
   const q=[b?.name, OFFICIAL[s?.name]||s?.name, v, it.category].filter(Boolean).join(' ');   // 寸法や数量まで入れると該当が減りすぎる
-  return `<a class="rt-q" href="https://jp.mercari.com/search?keyword=${encodeURIComponent(q)}&status=sold_out" target="_blank" rel="noopener noreferrer">メルカリ売り切れ相場</a>`;
+  return mercariLink(q,'メルカリ売り切れ相場');
+}
+const mercariLink=(q,label)=>`<a class="rt-q" href="https://jp.mercari.com/search?keyword=${encodeURIComponent(q)}&status=sold_out" target="_blank" rel="noopener noreferrer">${label}</a>`;
+function seriesMarket(s){   // シリーズ画面：品目を絞らず、ブランド＋シリーズで売り切れを見る
+  const b=brandById(s?.brand_id);
+  return `<div class="retail s-mkt"><div class="rt-btns">${mercariLink([b?.name, OFFICIAL[s?.name]||s?.name].filter(Boolean).join(' '),'メルカリ売り切れ相場（シリーズ全体）')}</div></div>`;
 }
 function retailHtml(it){
   const q=encodeURIComponent(listingTitle(it)+' 価格');
@@ -559,6 +564,7 @@ function viewSeries(id){
       <div class="stats num"><span>${items.length} 品目</span><span>在庫 計 ${stock}</span></div>
       ${s.memo?`<span class="memo">${esc(s.memo)}</span>`:''}
     </div>
+    ${seriesMarket(s)}
     ${descBlock(s)}
     ${Object.keys(groups).length>1?`<nav class="catnav">${Object.keys(groups).sort((a,b)=>catOrder(a)-catOrder(b)).map((c,k)=>`<button data-jump="c${k}">${esc(c)}<span class="num">${groups[c].length}</span></button>`).join('')}</nav>`:''}
     ${Object.keys(groups).sort((a,b)=>catOrder(a)-catOrder(b)).map((c,k)=>`
