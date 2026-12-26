@@ -283,9 +283,10 @@ function variantsOf(s){   // 手元の品目データから、色違い・レー
 const MOUTH=/カップ|マグ|シュガー|タンブラー|ボウル|クリーマー|ポット|蓋物|ボンボニエール/;   // 器の口の径は「口径」と書く
 const isMouth=it=>MOUTH.test(it?.category||'');
 function sizeText(it){ const i=iInfo(it); const p=[]; if(i.dia) p.push(`${isMouth(it)?'口径':'直径'} 約${i.dia}cm`); if(i.w&&i.d) p.push(`幅 約${i.w}×奥行 約${i.d}cm`); if(i.h) p.push(`高さ 約${i.h}cm`); if(i.cap) p.push(`容量 約${i.cap}ml`); return p.join(' ／ '); }
+const synOf = it => { const u=iInfo(it).use||''; return (CAT_SYN[it.category]||[]).flatMap(x=>x!=='ティーカップ' ? [x] : u==='コーヒー用' ? ['コーヒーカップ'] : /兼用/.test(u) ? ['ティーカップ','コーヒーカップ'] : [x]); };   // コーヒー用のカップに「ティーカップ」と付けない
 function keywordsOf(it){
   const s=seriesById(it.series_id), b=brandById(s?.brand_id), si=sInfo(s), bi=bInfo(b);
-  const k=[b?.name, bi.en, s?.name, si.en, it.category, ...(CAT_SYN[it.category]||[]), splitVariant(it.spec)[0], it.color&&it.color!=='-'?it.color:'', '洋食器','アンティーク食器'===si.status?'':''].filter(Boolean);
+  const k=[b?.name, bi.en, s?.name, si.en, it.category, ...synOf(it), splitVariant(it.spec)[0], it.color&&it.color!=='-'?it.color:'', '洋食器','アンティーク食器'===si.status?'':''].filter(Boolean);
   return [...new Set(k.map(x=>String(x).replace(/[\s　]+/g,'')))].filter(x=>x.length>1).map(x=>'#'+x).join(' ');
 }
 const BAD_CONDS=['やや傷や汚れあり','傷や汚れあり','全体的に状態が悪い'];
@@ -293,12 +294,15 @@ const flawMissing = L => BAD_CONDS.includes(L.cond) && !L.flaws.size && !L.flawN
 function listingText(it, L){   // L = {cond, flaws:Set, flawNote, accs:Set, mark, note, en}
   const s=seriesById(it.series_id), b=brandById(s?.brand_id), si=sInfo(s);
   const out=[];
-  const head=[]; if(s?.description) head.push(s.description); if(b?.intro) head.push(b.intro); if(head.length) out.push(head.join('\n\n'));
+  const head=[]; if(s?.description) head.push(s.description); if(USE_NOTE[iInfo(it).use]) head.push(USE_NOTE[iInfo(it).use]); if(b?.intro) head.push(b.intro); if(head.length) out.push(head.join('\n\n'));
   const spec=[];
   spec.push(`【ブランド】${b?.title||b?.name||''}`);
   spec.push(`【シリーズ】${OFFICIAL[s?.name]||s?.name||''}${si.en?`（${si.en}）`:''}`);
   spec.push(`【品目】${it.category||''}${iInfo(it).qty?` ${iInfo(it).qty}`:''}`);
-  const sz=sizeText(it); if(sz) spec.push(`【サイズ】${sz}`); else if(it.spec) spec.push(`【サイズ・仕様】${it.spec}`);
+  const sz=sizeText(it); if(sz) spec.push(`【サイズ】${sz}`); 
+  const hasCm=/\d\s*cm/.test(it.spec||''); if(it.spec && it.spec!==iInfo(it).shape && !(sz&&hasCm)) spec.push(`【${hasCm?'サイズ・仕様':'仕様'}】${it.spec}`);   // 形と同じ言葉、入力済みの寸法は繰り返さない
+  if(iInfo(it).shape) spec.push(`【形】${iInfo(it).shape}`);
+  if(iInfo(it).use) spec.push(`【用途】${iInfo(it).use}`);
   const mat=si.material||bInfo(b).material; if(mat) spec.push(`【素材】${mat}`);
   spec.push(`【状態】${L.cond||'（未選択）'}`);
   const fl=FLAWS.filter(([k])=>L.flaws.has(k)).map(([,v])=>v);
@@ -317,7 +321,9 @@ function listingTitle(it){   // 例：ヘレンド アポニー・グリーン �
   const s=seriesById(it.series_id), b=brandById(s?.brand_id); const [v,rest]=splitVariant(it.spec);
   const base = OFFICIAL[s?.name] || s?.name || '';
   const sname = v ? `${base}${b?.code==='HE'?'・':' '}${v}` : base;
-  return [b?.name, sname, it.category, rest, iInfo(it).qty].filter(Boolean).join(' ').slice(0,40); }   // メルカリの商品名は40文字まで
+  const mk=c=>[b?.name, sname, c, rest, iInfo(it).qty].filter(Boolean).join(' ');
+  let t=mk(it.category); if(t.length>40) t=mk(String(it.category||'').replace('カップ＆ソーサー','C&S'));   // 言葉の途中で切れないよう、超える時だけ縮める
+  return t.slice(0,40); }   // メルカリの商品名は40文字まで
 // 出品タイトルだけ、正規販売店での表記に合わせる（確認できたものだけ。カタログ上の名前は変えない）
 const OFFICIAL={ 'フロレンティーンターコイズ':'フロレンティーン ターコイズ' };   // 出典: 高島屋オンラインストア WEDGWOOD
 const VARIANT=/^(グリーン|ブルー|オレンジ|ピンク|レッド|ゴールド|プレイン|ハーフレース|フルレース|ダブルレース)(\s|$)/;
@@ -385,17 +391,21 @@ function bindListing(it){
   $('lct').onclick=async()=>done($('lct'),await copyText(listingTitle(it)),'商品名をコピー');
   $('lcd').onclick=async()=>{ if($('lcd').disabled) return; done($('lcd'),await copyText(listingText(it,L())),'説明文をコピー'); };
 }
+// カップの用途：メーカー公式の分類で確かめられたものだけ品目に入れてある（出典は docs/description-sources.md）
+const USES=['紅茶用','コーヒー用','紅茶・コーヒー兼用','モーニング用'];
+const USE_NOTE={ '紅茶用':'口が広く浅めの形で、紅茶の色や香りを楽しみやすいカップです。', 'コーヒー用':'コーヒー向けのカップです。', '紅茶・コーヒー兼用':'紅茶にもコーヒーにも使えるカップです。', 'モーニング用':'たっぷり入る、大きめのモーニングカップです。' };
 function itemFacts(it){
-  const i=iInfo(it); const sz=sizeText(it); const r=[['サイズ',sz],['数量',i.qty],['発送の目安',i.ship]].filter(x=>x[1]);
+  const i=iInfo(it); const sz=sizeText(it); const r=[['形',i.shape],['用途',i.use],['サイズ',sz],['数量',i.qty],['発送の目安',i.ship]].filter(x=>x[1]);
   return r.length?`<dl class="desc-dl facts">${r.map(([k,v])=>`<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>`:'';
 }
 const SHIPS=['ネコポス・ゆうパケット（厚さ3cm以内）','宅急便コンパクト・ゆうパケットプラス','60サイズ','80サイズ','100サイズ','120サイズ以上'];
 const U=(u,inp)=>`<div class="u" data-u="${u}">${inp}</div>`;   // 単位を欄の右端に表示
 const REQ='<em class="req">必須</em>';
 function itemInfoFields(it){ const i=iInfo(it); const n=(k,ph)=>`<input name="i_${k}" inputmode="decimal" value="${esc(i[k]??'')}" placeholder="${ph}">`;
-  return `<div class="sec">寸法・数量・発送</div>
+  return `<div class="sec">形・用途・寸法・数量・発送</div>
   <div class="three"><div class="field"><label>${isMouth(it)?'口径':'直径'}</label>${U('cm',n('dia',isMouth(it)?'':'27'))}</div><div class="field"><label>高さ</label>${U('cm',n('h',''))}</div><div class="field"><label>容量</label>${U('ml',n('cap',''))}</div></div>
   <div class="three"><div class="field"><label>幅</label>${U('cm',n('w',''))}</div><div class="field"><label>奥行</label>${U('cm',n('d',''))}</div><div class="field"><label>数量</label><input name="i_qty" value="${esc(i.qty||'')}" placeholder="ペア"></div></div>
+  <div class="two"><div class="field"><label>形の名前</label><input name="i_shape" value="${esc(i.shape||'')}" placeholder="リー"></div><div class="field"><label>用途</label><select name="i_use"><option value="">—</option>${[...new Set([...USES,i.use].filter(Boolean))].map(x=>`<option ${i.use===x?'selected':''}>${esc(x)}</option>`).join('')}</select></div></div>
   <div class="field"><label>発送の目安</label><select name="i_ship"><option value="">—</option>${SHIPS.map(x=>`<option ${i.ship===x?'selected':''}>${x}</option>`).join('')}</select></div>`; }
 // 全角・カンマ・単位は受け付け、1つの数字として読めないものは黙って直さず知らせる
 function readNum(fd, name, label, int){
@@ -405,7 +415,7 @@ function readNum(fd, name, label, int){
 const NUM_LABEL={dia:'口径・直径',h:'高さ',cap:'容量',w:'幅',d:'奥行'};
 function readItemInfo(fd, base){ const o={...iInfo(base)};
   for(const k of ['dia','h','cap','w','d']){ const v=readNum(fd,'i_'+k,NUM_LABEL[k]); if(v==='') delete o[k]; else o[k]=v; }
-  for(const k of ['qty','ship']){ const v=String(fd.get('i_'+k)||'').trim(); if(v) o[k]=v; else delete o[k]; }
+  for(const k of ['qty','ship','shape','use']){ const v=String(fd.get('i_'+k)||'').trim(); if(v) o[k]=v; else delete o[k]; }
   return o; }
 const S_FIELDS=[['en','英語名','Florentine Turquoise'],['code','柄コード','W2714'],['material','素材','ボーンチャイナ'],['technique','技法','手描き'],['designer','デザイナー',''],['status','製造','現行品／製造終了'],['caution','注意','類似品に注意']];
 function seriesInfoFields(s){ const i=sInfo(s);
@@ -437,10 +447,10 @@ function kanaRow(name){
 }
 const ROW_ORDER=[...KANA_ROWS.map(r=>r[0]),'A-Z','他'];
 const jaSort=(a,b)=>String(a).localeCompare(String(b),'ja');
-const COLORS=[['白','#F4F0E6'],['青','#2D4F9C'],['水色','#5BBEC6'],['緑','#3F8A5A'],['赤','#A8283A'],['ピンク','#E79BB0'],['オレンジ','#E58A3A'],['黄','#E3C23A'],['金','#C9A24B'],['銀','#B8BCC4'],['紫','#7A4FA0'],['黒','#222222']];
+const COLORS=[['白','#F4F0E6'],['青','#2D4F9C'],['水色','#5BBEC6'],['緑','#3F8A5A'],['赤','#A8283A'],['ピンク','#E79BB0'],['オレンジ','#E58A3A'],['黄','#E3C23A'],['金','#C9A24B'],['銀','#B8BCC4'],['紫','#7A4FA0'],['黒','#222222'],['ベージュ','#D9C3A0'],['グレー','#8E9196'],['茶','#8A5A3C']];
 const colorHex = c => (COLORS.find(x=>x[0]===c)||[])[1]||'';
 const dot = (c,est) => c ? `<i class="cdot ${est?'est':''}" style="background:${colorHex(c)}" title="${esc(c)}${est?'（写真から推定）':''}"></i>` : '';
-const COLOR_WORDS=/^(グリーン|ブルー|オレンジ|レッド|ピンク|イエロー|ゴールド|ブラック|ホワイト|ペールブルー|シャンパン)$/;
+const COLOR_WORDS=/^(グリーン|ブルー|オレンジ|レッド|ピンク|イエロー|ゴールド|ブラック|ホワイト|ペールブルー|シャンパン|ベージュ|グレー|パープル|水色|赤茶)$/;
 function kindsOf(it){
   const t=String(it.spec||'').replace(/(約\s*)?h\s*(約\s*)?[\d.]+\s*cm/gi,' ').replace(/口径\s*[\d.]+\s*cm/g,' ').replace(/[\d.]+\s*[×x]\s*[\d.]+\s*cm/g,' ').replace(/[\d.]+\s*cm/g,' ').replace(/横/g,' ');
   const k=t.split(/\s+/).map(x=>x.trim()).filter(x=>x && !COLOR_WORDS.test(x) && !/^[\d.]+$/.test(x) && x!=='約');
@@ -448,7 +458,7 @@ function kindsOf(it){
   return [...new Set(k)];
 }
 const inBrand = s => state.brand===0 || s.brand_id===state.brand;
-function itemHay(it){ const s=seriesById(it.series_id), b=brandById(s?.brand_id), si=sInfo(s); return norm([s?.name,b?.name,bInfo(b).en,si.en,si.code,s?.description,it.category,it.spec,it.code,it.memo,it.color,it.buy,it.sell].join(' ')); }
+function itemHay(it){ const s=seriesById(it.series_id), b=brandById(s?.brand_id), si=sInfo(s); return norm([s?.name,b?.name,bInfo(b).en,si.en,si.code,s?.description,it.category,it.spec,it.code,it.memo,it.color,iInfo(it).shape,iInfo(it).use,it.buy,it.sell].join(' ')); }
 // 見分け：シリーズ・品目・仕様・色・メモがすべて同じ品目（文字だけでは区別できない）
 function dupIds(items){ const g=new Map(); for(const i of items){ const k=JSON.stringify([i.series_id,i.category,i.spec,i.color,i.memo]); g.has(k)?g.get(k).push(i.id):g.set(k,[i.id]); } return new Set([...g.values()].filter(v=>v.length>1).flat()); }
 function matches(it){
@@ -917,7 +927,7 @@ async function editItem(idq){
       <div class="field"><label>色${it.color_est?'（写真から推定）':''}</label><select name="color"><option value="">未設定</option>${COLORS.map(([c])=>`<option ${it.color===c?'selected':''}>${c}</option>`).join('')}</select></div>
       <div class="field"><label>メモ</label><input name="memo" value="${esc(it.memo)}" placeholder="共箱 など"></div>
     </div>
-    ${hasItemInfo()||hasRetail()?`<details class="opt" ${Object.keys(iInfo(it)).length||(it.retail_price!=null&&it.retail_price!=='')?'open':''}><summary>寸法・発送・参考新品価格（任意）</summary><div class="opt-b">
+    ${hasItemInfo()||hasRetail()?`<details class="opt" ${Object.keys(iInfo(it)).length||(it.retail_price!=null&&it.retail_price!=='')?'open':''}><summary>形・用途・寸法・発送・参考新品価格（任意）</summary><div class="opt-b">
       ${hasItemInfo()?itemInfoFields(it):''}
       ${hasRetail()?`<div class="sec">参考新品価格</div>
       <p class="opt-note">同じ型・同じ寸法の現行品を確認できた時だけ入れてください。</p>

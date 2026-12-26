@@ -77,3 +77,11 @@ WW ホワイトホールパウダールビー, WW プシュケ, WW ハンティ�
 
 ## マイセン／フラワーブーケ・金彩ピンクローズ
 - 店内の写真に見える特徴（花の絵付け・金縁・白鳥形の把手）のみ記載。正式な柄名・年代は未確認のため書いていない。
+
+## カップの形と用途（2026-12-26 確認）
+公式の写真と店の写真を見比べ、形が一致したものだけに形の名前と用途を入れた。それ以外は空欄。
+- ウェッジウッド：ピオニー＝紅茶、リー＝兼用、ボンド＝コーヒー https://www.wedgwood.jp/contents/cup-and-saucer ／ 形の説明 https://chinasearch.co.uk/blog/spotlight-on-teacups/
+- ロイヤルコペンハーゲン：浅い形＝ティーカップ https://www.royalcopenhagen.jp/products/detail/21 ／ 背の高い形＝コーヒーカップ https://www.royalcopenhagen.jp/products/detail/20 ／ ハーフレース https://www.royalcopenhagen.jp/products/detail/81 https://www.royalcopenhagen.jp/products/detail/80
+- ヘレンド：口径約8.8cm・高さ約5.5cm＝ティーカップ https://herend.jp/SHOP/vrh_00724000.html ／ 口径約7cm・高さ約6.5cm＝コーヒーカップ https://herend.jp/SHOP/vrh_00707000.html （写真は確認できず、寸法の比率で判断。高島屋は同寸法を兼用として販売）
+- マイセン：波形の縁のカップ（型番00582 ノイアー・アウスシュニット）＝兼用 https://shop.meissen-jp.com/shopdetail/000000000199/
+- 大倉陶園（ノリタケ公式）：モーニング碗皿 https://tableware.noritake.co.jp/c/series_okura/s_OAC_Lacquer/series_okura_025/4975946982108 ／ ティー・コーヒー碗皿 https://tableware.noritake.co.jp/c/series_okura/s_OAC_Lacquer/series_okura_025/4975946982085 ／ 金蝕バラ コーヒー碗皿 https://tableware.noritake.co.jp/c/series_okura/s_OAC_Blast/series_okura_019/4975946185479
