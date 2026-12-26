@@ -37,8 +37,36 @@ function photoUrl(p){
 }
 const bg = p => { const u=photoUrl(p).replace(/["'()<>\s\\]/g, c=>'%'+c.charCodeAt(0).toString(16).padStart(2,'0')); return u ? `style="background-image:url('${u}')"` : ''; };
 
+/* ---------- 一覧用の小さい写真 ---------- */
+// 追加した写真（Supabase保管）は t/ に長辺640pxの写しを置き、一覧・目次・写真検索ではそちらを使う。
+// 写しが無い写真は、最初に表示した端末が作って保存する。元の写真は変えない
+const isStored = p => !MOCK && !!p && !/^https:/.test(p) && photoUrl(p).startsWith(CFG.supabaseUrl);
+const small = new Map();      // 写真 → 表示に使うURL（確定分）
+const smallP = new Map();     // 写真 → 確認中のPromise
+let thQ = Promise.resolve();  // 写しを作る処理は1枚ずつ
+const loads = u => new Promise(r=>{ const i=new Image(); i.onload=()=>r(true); i.onerror=()=>r(false); i.src=u; });
+function smallUrl(p){
+  if(!isStored(p)) return Promise.resolve(photoUrl(p));
+  if(small.has(p)) return Promise.resolve(small.get(p));
+  if(!smallP.has(p)) smallP.set(p,(async()=>{
+    const u=photoUrl('t/'+p);
+    if(await loads(u)){ small.set(p,u); return u; }
+    const job=thQ.then(async()=>{ const r=await fetch(photoUrl(p)); if(!r.ok) throw new Error('photo '+r.status);
+      const b=await r.blob(), t=await shrink(b,640,0.75); if(!t||t===b) throw new Error('resize');
+      small.set(p,URL.createObjectURL(t)); api.putThumb(p,t).catch(()=>{}); return small.get(p); });
+    thQ=job.catch(()=>{});
+    try{ return await job; }catch(e){ return photoUrl(p); }   // 作れない時は元の写真を出す（次回また試す）
+    finally{ smallP.delete(p); }
+  })());
+  return smallP.get(p);
+}
+const cssUrl = u => `url('${u.replace(/["'()<>\s\\]/g, c=>'%'+c.charCodeAt(0).toString(16).padStart(2,'0'))}')`;
+const bgS = p => !isStored(p) ? bg(p) : small.has(p) ? `style="background-image:${cssUrl(small.get(p))}"` : `data-th="${esc(p)}"`;
+const thIO = new IntersectionObserver(es=>es.forEach(async e=>{ if(!e.isIntersecting) return; thIO.unobserve(e.target); const p=e.target.dataset.th, u=await smallUrl(p); if(u) e.target.style.backgroundImage=cssUrl(u); }),{ rootMargin:'500px' });   // 画面に近づいた写真だけ読む
+new MutationObserver(ms=>{ for(const m of ms) for(const n of m.addedNodes) if(n.nodeType===1){ if(n.dataset.th) thIO.observe(n); n.querySelectorAll('[data-th]').forEach(x=>thIO.observe(x)); } }).observe(document.body,{ childList:true, subtree:true });
+
 /* ---------- data layer ---------- */
-const state = { brands:[], series:[], items:[], brand:null, q:'', cat:'', onlyStock:false, onlyCheck:false, sort:'kana', kind:'', color:'', loaded:false };
+const state = { brands:[], series:[], items:[], brand:null, q:'', cat:'', onlyStock:false, onlyCheck:false, onlyDup:false, dups:new Set(), sort:'kana', kind:'', color:'', loaded:false };
 let api;
 
 function mockApi(){
@@ -76,18 +104,16 @@ async function supaApi(){
   const { createClient } = window.supabase;
   const sb = createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth:{ persistSession:true, autoRefreshToken:true } });
   const chk = ({data,error}) => { if(error) throw error; return data; };
+  // サーバーは1回に最大1000件しか返さないので、最後まで続けて読む
+  const allRows = async (t,...keys) => { const out=[]; for(;;){ let q=sb.from(t).select('*'); keys.forEach(k=>q=q.order(k)); const r=chk(await q.range(out.length,out.length+999)); out.push(...r); if(r.length<1000) return out; } };
   return {
     sb,
     async session(){ const { data } = await sb.auth.getSession(); return !!data.session; },
     async login(pass){ const { error } = await sb.auth.signInWithPassword({ email: CFG.staffEmail, password: pass }); if(error) throw error; },
     async logout(){ await sb.auth.signOut({ scope:'local' }); },   // 既定(global)だと共通アカウントの全端末がログアウトされる
     async load(){
-      const [b,s,i] = await Promise.all([
-        sb.from('brands').select('*').order('sort'),
-        sb.from('series').select('*').order('sort'),
-        sb.from('items').select('*').order('sort').limit(10000),
-      ]);
-      return { brands:chk(b), series:chk(s), items:chk(i) };
+      const [brands,series,items] = await Promise.all(['brands','series','items'].map(t=>allRows(t,'sort','id')));
+      return { brands, series, items };
     },
     async adjust(id,d){ return chk(await sb.rpc('adjust_stock',{ p_item:id, p_delta:d })); },
     async log(id){ return chk(await sb.from('stock_log').select('*').eq('item_id',id).order('created_at',{ascending:false}).limit(30)); },
@@ -124,28 +150,31 @@ async function supaApi(){
     async nextCode(brandId){ return chk(await sb.rpc('next_item_code',{ p_brand: brandId })); },
     async settings(){ const { data, error } = await sb.from('app_settings').select('key,value'); if(error) return {}; return Object.fromEntries((data||[]).map(r=>[r.key,r.value])); },   // 表が無いDBでは空
     async setSetting(k,v){ chk(await sb.from('app_settings').upsert({ key:k, value:v })); },
-    async exportAll(){   // 1000件ずつ最後まで読む
-      const all = async (t,key) => { const out=[]; for(;;){ const r=chk(await sb.from(t).select('*').order(key).range(out.length,out.length+999)); out.push(...r); if(r.length<1000) return out; } };
-      const [brands,series,items,stock_log,app_settings] = await Promise.all([all('brands','id'),all('series','id'),all('items','id'),all('stock_log','id'),all('app_settings','key')]);
+    async exportAll(){
+      const [brands,series,items,stock_log,app_settings] = await Promise.all([allRows('brands','id'),allRows('series','id'),allRows('items','id'),allRows('stock_log','id'),allRows('app_settings','key')]);
       return { brands, series, items, stock_log, app_settings };
     },
     async upload(file){
-      const blob = await shrink(file);
+      const blob = await shrink(file,1280,0.8);
       const path = `${new Date().toISOString().slice(0,7)}/${crypto.randomUUID()}.jpg`;
-      chk(await sb.storage.from('photos').upload(path, blob, { contentType:'image/jpeg', upsert:false }));
+      chk(await sb.storage.from('photos').upload(path, blob, { contentType:'image/jpeg', upsert:false, cacheControl:YEAR }));
+      const t = await shrink(blob,640,0.75);
+      if(t && t!==blob){ small.set(path,URL.createObjectURL(t)); this.putThumb(path,t).catch(()=>{}); }   // 失敗しても、次に表示した時に作り直す
       return path;
     },
+    async putThumb(p, blob){ await sb.storage.from('photos').upload('t/'+p, blob, { contentType:'image/jpeg', upsert:false, cacheControl:YEAR }); },   // すでにあれば何もしない
   };
 }
+const YEAR='31536000';   // 写真は名前が変わらない限り中身も変わらないので、端末に長く残して通信を減らす
 
-// スマホ写真を長辺1600pxのJPEGに縮小
-async function shrink(file){
+// 写真を長辺maxのJPEGに縮小
+async function shrink(file, max, quality){
   try{
     const bmp = await createImageBitmap(file, { imageOrientation:'from-image' });
-    const s = Math.min(1, 1600/Math.max(bmp.width,bmp.height));
+    const s = Math.min(1, max/Math.max(bmp.width,bmp.height));
     const c = document.createElement('canvas'); c.width=Math.round(bmp.width*s); c.height=Math.round(bmp.height*s);
-    c.getContext('2d').drawImage(bmp,0,0,c.width,c.height);
-    return await new Promise(r=>c.toBlob(r,'image/jpeg',0.85));
+    const g=c.getContext('2d'); g.imageSmoothingQuality='high'; g.drawImage(bmp,0,0,c.width,c.height);
+    return await new Promise(r=>c.toBlob(r,'image/jpeg',quality));
   }catch(e){ return file; }
 }
 
@@ -404,7 +433,10 @@ function kindsOf(it){
 }
 const inBrand = s => state.brand===0 || s.brand_id===state.brand;
 function itemHay(it){ const s=seriesById(it.series_id), b=brandById(s?.brand_id), si=sInfo(s); return norm([s?.name,b?.name,bInfo(b).en,si.en,si.code,s?.description,it.category,it.spec,it.code,it.memo,it.color,it.buy,it.sell].join(' ')); }
+// 見分け：シリーズ・品目・仕様・色・メモがすべて同じ品目（文字だけでは区別できない）
+function dupIds(items){ const g=new Map(); for(const i of items){ const k=JSON.stringify([i.series_id,i.category,i.spec,i.color,i.memo]); g.has(k)?g.get(k).push(i.id):g.set(k,[i.id]); } return new Set([...g.values()].filter(v=>v.length>1).flat()); }
 function matches(it){
+  if(state.onlyDup && !state.dups.has(it.id)) return false;
   if(state.cat && it.category!==state.cat) return false;
   if(state.onlyStock && !(it.stock>0)) return false;
   if(state.onlyCheck && !it.needs_check) return false;
@@ -460,6 +492,7 @@ function drawChips(){
   const kinds=Object.keys(kindCount).sort((a,b)=>kindCount[b]-kindCount[a]||jaSort(a,b));
   if(state.kind && !kindCount[state.kind]) state.kind='';
   if(state.color && !colCount[state.color]) state.color='';
+  state.dups=dupIds(items); const dupN=state.dups.size; if(!dupN) state.onlyDup=false;
   const checkN=items.filter(i=>i.needs_check).length;
   const el=document.getElementById('chips');
   el.innerHTML = `
@@ -479,13 +512,14 @@ function drawChips(){
     <div class="frow tog">
       <button class="chip gold ${state.onlyStock?'on':''}" data-toggle="onlyStock">在庫あり</button>
       ${checkN?`<button class="chip gold ${state.onlyCheck?'on':''}" data-toggle="onlyCheck">要確認 ${checkN}</button>`:''}
-      ${(state.cat||state.color||state.kind||state.onlyStock||state.onlyCheck)?'<button class="chip clearall" data-clear>条件をクリア</button>':''}
+      ${dupN?`<button class="chip gold ${state.onlyDup?'on':''}" data-toggle="onlyDup">見分け未入力 ${dupN}</button>`:''}
+      ${(state.cat||state.color||state.kind||state.onlyStock||state.onlyCheck||state.onlyDup)?'<button class="chip clearall" data-clear>条件をクリア</button>':''}
     </div>`;
   el.querySelectorAll('[data-cat]').forEach(b=>b.onclick=()=>{ state.cat=b.dataset.cat; state.kind=''; drawResults(); });
   el.querySelectorAll('[data-color]').forEach(b=>b.onclick=()=>{ state.color=b.dataset.color; drawResults(); });
   el.querySelectorAll('[data-kind]').forEach(b=>b.onclick=()=>{ state.kind=b.dataset.kind; drawResults(); });
   el.querySelectorAll('[data-toggle]').forEach(b=>b.onclick=()=>{ state[b.dataset.toggle]=!state[b.dataset.toggle]; drawResults(); });
-  const cl=el.querySelector('[data-clear]'); if(cl) cl.onclick=()=>{ Object.assign(state,{cat:'',color:'',kind:'',onlyStock:false,onlyCheck:false}); drawResults(); };
+  const cl=el.querySelector('[data-clear]'); if(cl) cl.onclick=()=>{ Object.assign(state,{cat:'',color:'',kind:'',onlyStock:false,onlyCheck:false,onlyDup:false}); drawResults(); };
   document.getElementById('sort').onchange=e=>{ state.sort=e.target.value; savePref(); drawResults(); };
 }
 function sortedTiles(tiles){
@@ -503,10 +537,10 @@ function drawResults(){
   const brandSeries = state.series.filter(inBrand);
   const sids = new Set(brandSeries.map(s=>s.id));
   const brandItems = state.items.filter(i=>sids.has(i.series_id));
-  const filtering = !!(state.q || state.cat || state.onlyStock || state.onlyCheck || state.color || state.kind);
+  const filtering = !!(state.q || state.cat || state.onlyStock || state.onlyCheck || state.onlyDup || state.color || state.kind);
   const nq = norm(state.q);
   let tiles = brandSeries.map(s=>{ const all=itemsOf(s.id), hit=all.filter(matches); return { s, all, hit, show: filtering?hit:all }; })
-    .filter(t => !filtering || t.hit.length || (state.q && !state.cat && !state.onlyStock && !state.onlyCheck && !state.color && !state.kind && norm(t.s.name).includes(nq)));
+    .filter(t => !filtering || t.hit.length || (state.q && !state.cat && !state.onlyStock && !state.onlyCheck && !state.onlyDup && !state.color && !state.kind && norm(t.s.name).includes(nq)));
   tiles = sortedTiles(tiles);
   const hits = filtering ? brandItems.filter(matches) : [];
   if(state.sort==='sell') hits.sort((a,b)=>b.sell-a.sell); else if(state.sort==='stock') hits.sort((a,b)=>(b.stock||0)-(a.stock||0)); else hits.sort((a,b)=>jaSort(seriesById(a.series_id).name,seriesById(b.series_id).name)||a.sort-b.sort);
@@ -519,6 +553,7 @@ function drawResults(){
   const main=document.getElementById('results');
   main.innerHTML = `
     <div class="summary"><span>${esc(state.brand===0?'全ブランド':(brandById(state.brand)?.name||''))}　${tiles.length} シリーズ${filtering?`・${hits.length} 品目`:''}</span><span class="num">在庫 計 ${totalStock}</span></div>
+    ${state.onlyDup?'<p class="hint">シリーズ・品目・仕様・色・メモがすべて同じ品目です。写真を見比べて、仕様に違い（形・大きさなど）を入れるとここから消えます。</p>':''}
     ${filtering && hits.length ? `<section class="hitsec"><h3 class="sechead">品目 <b class="num">${hits.length}</b></h3><div class="rows">${hits.slice(0,60).map(it=>rowHtml(it,true)).join('')}</div>${hits.length>60?`<p class="hint" style="text-align:center">先頭60件を表示。条件を足して絞り込めます</p>`:''}</section>
       ${tiles.length?'<h3 class="sechead">シリーズ</h3>':''}` : ''}
     ${grid || (!hits.length ? `<div class="empty-state"><b>見つかりません</b>ひらがな・カタカナ・数字どれでも探せます</div>` : '')}
@@ -576,7 +611,7 @@ async function loadIndex(){
 async function ensureIndexed(photos){   // 後から追加された写真は端末で特徴量を作って保存
   const miss = photos.filter(p=>!IDX.has(p) && photoUrl(p)); if(!miss.length) return;
   let ex={}; try{ ex=JSON.parse(localStorage.getItem(EXTRA_KEY)||'{}'); }catch(e){}
-  for(const p of miss){ try{ const f=await IS.extract(photoUrl(p)); IDX.set(p,f); ex[p]=IS.pack(f); }catch(e){} }
+  for(const p of miss){ try{ const f=await IS.extract(await smallUrl(p)); IDX.set(p,f); ex[p]=IS.pack(f); }catch(e){} }
   try{ localStorage.setItem(EXTRA_KEY, JSON.stringify(ex)); }catch(e){}
 }
 async function loadKp(){   // 特徴点の索引とOpenCVを読み込む（初回のみ、以後はキャッシュ）
@@ -640,7 +675,7 @@ async function photoSearch(file){
       const pct=Math.round(100*(c.sc-low*0.9)/Math.max(1e-6,top-low*0.9));
       const match = c.n!=null && KM && c.n>=KM.BONUS.lo ? `<em class="ps-kp">柄一致 ${c.n}点</em>` : '';
       return `<button class="ps-row" data-s="${esc(c.o.series.id)}" data-i="${esc(c.o.item?.id||'')}">
-        <span class="ps-rank">${k+1}</span><span class="toc-ph" ${bg(c.p)}></span>
+        <span class="ps-rank">${k+1}</span><span class="toc-ph" ${bgS(c.p)}></span>
         <span class="toc-name"><b class="tocb">${esc(brandById(c.o.series.brand_id)?.name||'')}</b>${esc(c.o.series.name)}${match}${c.o.item?`<small class="ps-it">${esc(itemTitle(c.o.item))}　売 ${yen(c.o.item.sell)}</small>`:''}
           <span class="ps-bar"><i style="width:${Math.max(8,Math.min(100,pct))}%"></i></span></span></button>`; }).join('')
       : '<div class="empty-state"><b>候補がありません</b>ブランドを「全ブランド」にしてお試しください</div>';
@@ -656,7 +691,7 @@ async function photoSearch(file){
       const all=[...owners.keys()]; let last=performance.now();
       for(let i=0;i<all.length && alive;i++){
         const p=all[i]; let t=K.kp[p];
-        if(!t && photoUrl(p)){ try{ t=K.kp[p]=await KM.detect(K.cv, photoUrl(p), KM.INDEX_K); }catch(e){ t=K.kp[p]={n:0,pts:new Float32Array(0),desc:new Uint8Array(0)}; } }
+        if(!t && photoUrl(p)){ try{ t=K.kp[p]=await KM.detect(K.cv, await smallUrl(p), KM.INDEX_K); }catch(e){ t=K.kp[p]={n:0,pts:new Float32Array(0),desc:new Uint8Array(0)}; } }
         inl.set(p, t && t.n>=8 ? M.inliers(t, K.mat(p)) : 0);
         if(performance.now()-last>120){ setStage(`<span class="ps-spin"></span>柄の細部を照合しています… ${Math.round(100*(i+1)/all.length)}%`); await new Promise(r=>setTimeout(r)); last=performance.now(); }
       }
@@ -674,7 +709,7 @@ function openToc(){
   el.innerHTML=`<div class="toc-head"><div class="toc-title"><div><b>目次</b><small>${esc(state.brand===0?'全ブランド':(brandById(state.brand)?.name||''))}　${brandSeries.length} シリーズ</small></div></div><button class="iconbtn" data-x aria-label="閉じる">×</button></div>
     <div class="toc-keys">${rows.map(r=>`<button data-j="${r}">${r}</button>`).join('')}</div>
     <div class="toc-body">${rows.map(r=>`<section id="t-${r}"><h4>${r}</h4>${groups[r].map(s=>{ const its=itemsOf(s.id); const st=its.reduce((a,i)=>a+(i.stock||0),0); const h=heroOf(s);
-      return `<button class="toc-row" data-s="${esc(s.id)}"><span class="toc-ph" ${bg(h)}></span><span class="toc-name">${state.brand===0?`<b class="tocb">${esc(brandById(s.brand_id)?.name||'')}</b>`:''}${esc(s.name)}${s.memo?` <em>${esc(s.memo)}</em>`:''}</span><span class="toc-meta num">${its.length}品 / 在庫${st}</span></button>`; }).join('')}</section>`).join('')}</div>`;
+      return `<button class="toc-row" data-s="${esc(s.id)}"><span class="toc-ph" ${bgS(h)}></span><span class="toc-name">${state.brand===0?`<b class="tocb">${esc(brandById(s.brand_id)?.name||'')}</b>`:''}${esc(s.name)}${s.memo?` <em>${esc(s.memo)}</em>`:''}</span><span class="toc-meta num">${its.length}品 / 在庫${st}</span></button>`; }).join('')}</section>`).join('')}</div>`;
   document.body.appendChild(el); document.body.style.overflow='hidden';
   const close=()=>{ el.remove(); document.body.style.overflow=''; };
   el.querySelector('[data-x]').onclick=close;
@@ -689,7 +724,7 @@ function tileHtml({s,all,show}){
   const range = sells.length ? (lo===hi ? yen(lo) : `${yen(lo)}<span class="tilde">〜</span>${yen(hi)}`) : '';
   const chk = all.some(i=>i.needs_check);
   return `<button class="tile" data-series="${esc(s.id)}">
-    <div class="ph ${h?'':'empty'}" ${bg(h)}>${h?'':'器'}${chk?'<span class="badge">要確認</span>':''}${s.memo?`<span class="badge r">${esc(s.memo)}</span>`:''}</div>
+    <div class="ph ${h?'':'empty'}" ${bgS(h)}>${h?'':'器'}${chk?'<span class="badge">要確認</span>':''}${s.memo?`<span class="badge r">${esc(s.memo)}</span>`:''}</div>
     <div class="meta">${state.brand===0?`<div class="tbrand">${esc(brandById(s.brand_id)?.name||'')}</div>`:''}<div class="name">${esc(s.name)}</div>
     <div class="range num"><i>売</i>${range}</div>
     <div class="dots">${[...new Set(show.map(i=>i.color).filter(Boolean))].slice(0,6).map(c=>dot(c)).join('')}</div>
@@ -739,7 +774,7 @@ function rowHtml(it, withSeries){
   const p = it.photos?.[0];
   const sname = withSeries ? ((state.brand===0?(brandById(seriesById(it.series_id)?.brand_id)?.name||'')+'　':'')+(seriesById(it.series_id)?.name||'')) : '';
   return `<div class="row ${it.stock===0?'zero':''}" data-item="${esc(it.id)}">
-    <div class="thumb ${p?'':'empty'}" ${bg(p)}>${p?'':'器'}</div>
+    <div class="thumb ${p?'':'empty'}" ${bgS(p)}>${p?'':'器'}</div>
     <div class="info">
       ${sname?`<div class="sn">${esc(sname)}</div>`:''}
       <div class="t">${dot(it.color,it.color_est)}${esc(withSeries?itemTitle(it):(it.spec||it.category))}${it.needs_check?' <span class="flag">要確認</span>':''}</div>
@@ -886,7 +921,7 @@ async function editItem(idq){
   const form=document.getElementById('f'); const up=uploads(form);
   const drawPh = () => {
     if(!form.isConnected) return;   // 送信中に画面を離れた
-    document.getElementById('phs').innerHTML = it.photos.map((p,k)=>`<div class="pi" ${bg(p)}><button type="button" data-rm="${k}" aria-label="写真を外す">×</button>${k===0?'<span class="lead">表紙</span>':''}</div>`).join('')
+    document.getElementById('phs').innerHTML = it.photos.map((p,k)=>`<div class="pi" ${bgS(p)}><button type="button" data-rm="${k}" aria-label="写真を外す">×</button>${k===0?'<span class="lead">表紙</span>':''}</div>`).join('')
       + `<button type="button" class="add" id="addcam">${ICON.cam}撮影</button><button type="button" class="add" id="addlib">${ICON.plus}選択</button>`;
     document.querySelectorAll('[data-rm]').forEach(b=>b.onclick=()=>{ it.photos.splice(+b.dataset.rm,1); drawPh(); });
     document.getElementById('addcam').onclick=()=>document.getElementById('cam').click();
@@ -994,7 +1029,7 @@ function editSeries(id){
   const drawHero = () => {
     if(!form.isConnected) return;
     const opts = [...new Set([s.hero_photo, ...photos].filter(Boolean))];
-    document.getElementById('hero').innerHTML = opts.map(p=>`<div class="pi" ${bg(p)} data-pick="${esc(p)}" style="cursor:pointer;${p===s.hero_photo?'outline:3px solid var(--gold);outline-offset:2px':''}">${p===s.hero_photo?'<span class="lead">表紙</span>':''}</div>`).join('')
+    document.getElementById('hero').innerHTML = opts.map(p=>`<div class="pi" ${bgS(p)} data-pick="${esc(p)}" style="cursor:pointer;${p===s.hero_photo?'outline:3px solid var(--gold);outline-offset:2px':''}">${p===s.hero_photo?'<span class="lead">表紙</span>':''}</div>`).join('')
       + `<button type="button" class="add" id="up">${ICON.cam}写真を追加</button>`;
     document.querySelectorAll('[data-pick]').forEach(d=>d.onclick=()=>{ s.hero_photo = s.hero_photo===d.dataset.pick ? '' : d.dataset.pick; drawHero(); });
     document.getElementById('up').onclick=()=>document.getElementById('lib').click();
