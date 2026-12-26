@@ -203,6 +203,7 @@ function viewCatalog(){
   <div class="filters">
     <div class="search">${ICON.search}<input id="q" type="search" enterkeyhint="search" placeholder="名前・サイズ・番号・金額で検索" value="${esc(state.q)}" autocomplete="off"><button class="clear" id="qc" aria-label="検索をクリア" ${state.q?'':'hidden'}>×</button><button class="camq" id="camq" aria-label="写真で探す">${ICON.camsearch}</button></div>
     <input type="file" id="camfile" accept="image/*" capture="environment" hidden>
+    <input type="file" id="libfile" accept="image/*" hidden>
     <div class="chips" id="chips"></div>
   </div>
   <main id="results"></main>`;
@@ -211,8 +212,8 @@ function viewCatalog(){
   q.addEventListener('input', ()=>{ state.q=q.value; qc.hidden=!state.q; drawResults(); });
   q.addEventListener('keydown', e=>{ if(e.key==='Enter') q.blur(); });
   qc.onclick=()=>{ state.q=''; q.value=''; qc.hidden=true; drawResults(); q.focus(); };
-  document.getElementById('camq').onclick=()=>document.getElementById('camfile').click();
-  document.getElementById('camfile').onchange=e=>{ const f=e.target.files[0]; e.target.value=''; if(f) photoSearch(f); };
+  document.getElementById('camq').onclick=photoSourceMenu;
+  ['camfile','libfile'].forEach(id=>document.getElementById(id).onchange=e=>{ const f=e.target.files[0]; e.target.value=''; if(f) photoSearch(f); });
   $app.querySelectorAll('[data-brand]').forEach(b=>b.onclick=()=>{ state.brand=+b.dataset.brand; state.cat=''; state.kind=''; viewCatalog(); b.scrollIntoView({inline:'center',block:'nearest'}); });
   document.getElementById('toc').onclick=openToc;
   document.getElementById('menu').onclick=menu;
@@ -364,18 +365,26 @@ function photoOwners(){
   for(const s of state.series) if(s.hero_photo && !m.has(s.hero_photo)) m.set(s.hero_photo,{item:null, series:s});
   return m;
 }
+function pickPhoto(src){ document.getElementById(src==='lib'?'libfile':'camfile')?.click(); }   // 撮影／保存した写真
+function photoSourceMenu(){
+  const el=document.createElement('div'); el.className='sheet-wrap';
+  el.innerHTML=`<div class="sheet"><p class="askmsg">写真で探す</p><button class="btn" data-a="cam">撮影して探す</button><button class="btn ghost" data-a="lib">保存した写真から選ぶ</button><button class="btn ghost" data-a="x" style="border-color:transparent">閉じる</button></div>`;
+  document.body.appendChild(el);
+  el.onclick=e=>{ const a=e.target.dataset?.a; if(e.target===el||a){ el.remove(); if(a==='cam'||a==='lib') pickPhoto(a); } };
+}
 async function photoSearch(file){
   const el=document.createElement('div'); el.className='toc psearch';
   const url=URL.createObjectURL(file);
   let scope = state.brand || 0, alive = true;
   el.innerHTML=`<div class="toc-head"><div class="toc-title"><div><b>写真で探す</b><small id="pss">照合しています…</small></div></div><button class="iconbtn" data-x aria-label="閉じる">×</button></div>
-    <div class="ps-q"><div class="ps-img" style="background-image:url('${url}')"></div><div class="ps-tip">器を画面いっぱいに、真上か斜め上から撮ると精度が上がります。<br>結果は候補です。必ず実物と見比べてください。</div></div>
+    <div class="ps-q"><div class="ps-img" style="background-image:url('${url}')"></div><div class="ps-tip">器を画面いっぱいに、真上か斜め上から撮ると精度が上がります。<br>結果は候補です。必ず実物と見比べてください。<div class="ps-again"><button class="pschip" data-again="cam">撮り直す</button><button class="pschip" data-again="lib">写真から選ぶ</button></div></div></div>
     <div class="toc-keys" id="psscope"></div>
     <div class="ps-stage" id="psstage" hidden></div>
     <div class="toc-body" id="psres"><div class="muted">照合しています…</div></div>`;
   document.body.appendChild(el); document.body.style.overflow='hidden';
   const close=()=>{ alive=false; el.remove(); document.body.style.overflow=''; URL.revokeObjectURL(url); };
   el.querySelector('[data-x]').onclick=close;
+  el.querySelectorAll('[data-again]').forEach(b=>b.onclick=()=>{ const src=b.dataset.again; close(); pickPhoto(src); });
   let q;
   try{ await loadIndex(); q = await IS.extract(file); }
   catch(e){ el.querySelector('#psres').innerHTML='<div class="empty-state"><b>写真を読み込めませんでした</b>別の写真でお試しください</div>'; return; }

@@ -425,3 +425,6 @@ body.showtop .totop{opacity:1;transform:none;pointer-events:auto}
 @media (prefers-reduced-motion:reduce){.totop{transition:none}}
 .catnav button{height:36px;border-radius:18px}.catnav button span{color:var(--goldtx)}
 main{padding-bottom:calc(88px + var(--safe-b))}  /* 最後の行が右下のボタンに隠れないよう余白 */
+
+.ps-again{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}
+.ps-again .pschip{height:36px}
