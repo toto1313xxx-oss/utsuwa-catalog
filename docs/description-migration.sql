@@ -1,4 +1,4 @@
--- 商品説明・追記データ（開発中・本番未適用）。Supabase の SQL エディタで実行
+-- 商品説明・追記データ。2026-12-26 本番DBに適用済み（再実行しても同じ結果になる）
 alter table public.brands add column if not exists title text;
 alter table public.brands add column if not exists intro text;
 alter table public.brands add column if not exists info jsonb not null default '{}'::jsonb;
