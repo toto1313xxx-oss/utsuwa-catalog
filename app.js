@@ -190,7 +190,9 @@ function variantsOf(s){   // 手元の品目データから、色違い・レー
   for(const it of itemsOf(s.id)){ const [x]=splitVariant(it.spec); if(x) v.add(x); }
   return v.size>1 ? [...v].join('・') : '';
 }
-function sizeText(it){ const i=iInfo(it); const p=[]; if(i.dia) p.push(`直径 約${i.dia}cm`); if(i.w&&i.d) p.push(`幅 約${i.w}×奥行 約${i.d}cm`); if(i.h) p.push(`高さ 約${i.h}cm`); if(i.cap) p.push(`容量 約${i.cap}ml`); return p.join(' ／ '); }
+const MOUTH=/カップ|マグ|シュガー|タンブラー|ボウル|クリーマー|ポット|蓋物|ボンボニエール/;   // 器の口の径は「口径」と書く
+const isMouth=it=>MOUTH.test(it?.category||'');
+function sizeText(it){ const i=iInfo(it); const p=[]; if(i.dia) p.push(`${isMouth(it)?'口径':'直径'} 約${i.dia}cm`); if(i.w&&i.d) p.push(`幅 約${i.w}×奥行 約${i.d}cm`); if(i.h) p.push(`高さ 約${i.h}cm`); if(i.cap) p.push(`容量 約${i.cap}ml`); return p.join(' ／ '); }
 function keywordsOf(it){
   const s=seriesById(it.series_id), b=brandById(s?.brand_id), si=sInfo(s), bi=bInfo(b);
   const k=[b?.name, bi.en, s?.name, si.en, it.category, ...(CAT_SYN[it.category]||[]), splitVariant(it.spec)[0], it.color&&it.color!=='-'?it.color:'', '洋食器','アンティーク食器'===si.status?'':''].filter(Boolean);
@@ -230,7 +232,7 @@ function listingTextEn(it, L){
   const VEN={'グリーン':'Green','ブルー':'Blue','オレンジ':'Orange','ピンク':'Pink','プレイン':'Plain','ハーフレース':'Half Lace','フルレース':'Full Lace','ダブルレース':'Double Lace'};
   const [vv]=splitVariant(it.spec);
   p.push(`Brand: ${bi.en||b?.name||''}`, `Pattern: ${(si.en||s?.name||'')}${vv&&VEN[vv]?' '+VEN[vv]:''}`, `Item: ${CAT_EN[it.category]||it.category||''}`);
-  const sz=[i.dia&&`diameter approx. ${i.dia} cm`, i.h&&`height approx. ${i.h} cm`, i.cap&&`capacity approx. ${i.cap} ml`].filter(Boolean).join(', '); if(sz) p.push(`Size: ${sz}`);
+  const sz=[i.dia&&`${isMouth(it)?'rim diameter':'diameter'} approx. ${i.dia} cm`, i.h&&`height approx. ${i.h} cm`, i.cap&&`capacity approx. ${i.cap} ml`].filter(Boolean).join(', '); if(sz) p.push(`Size: ${sz}`);
   const MAT_EN={'ボーンチャイナ':'Bone china','硬質磁器':'Hard-paste porcelain','磁器':'Porcelain','ジャスパー（無釉の炻器）':'Jasperware (unglazed stoneware)','ブラックバサルト（無釉の黒い炻器）':'Black basalt (unglazed black stoneware)'};
   const m2=si.material||bi.material; if(m2&&MAT_EN[m2]) p.push(`Material: ${MAT_EN[m2]}`);
   p.push(`Condition: ${condEn[L.cond]||'-'}`);
@@ -308,7 +310,7 @@ function itemFacts(it){
 const SHIPS=['ネコポス・ゆうパケット（厚さ3cm以内）','宅急便コンパクト・ゆうパケットプラス','60サイズ','80サイズ','100サイズ','120サイズ以上'];
 function itemInfoFields(it){ const i=iInfo(it); const n=(k,ph)=>`<input name="i_${k}" inputmode="decimal" value="${esc(i[k]??'')}" placeholder="${ph}">`;
   return `<div class="sec">寸法・数量・発送</div>
-  <div class="three"><div class="field"><label>直径 cm</label>${n('dia','27')}</div><div class="field"><label>高さ cm</label>${n('h','')}</div><div class="field"><label>容量 ml</label>${n('cap','')}</div></div>
+  <div class="three"><div class="field"><label>${isMouth(it)?'口径':'直径'} cm</label>${n('dia',isMouth(it)?'':'27')}</div><div class="field"><label>高さ cm</label>${n('h','')}</div><div class="field"><label>容量 ml</label>${n('cap','')}</div></div>
   <div class="three"><div class="field"><label>幅 cm</label>${n('w','')}</div><div class="field"><label>奥行 cm</label>${n('d','')}</div><div class="field"><label>数量</label><input name="i_qty" value="${esc(i.qty||'')}" placeholder="ペア"></div></div>
   <div class="field"><label>発送の目安</label><select name="i_ship"><option value="">—</option>${SHIPS.map(x=>`<option ${i.ship===x?'selected':''}>${x}</option>`).join('')}</select></div>`; }
 function readItemInfo(fd, base){ const o={...iInfo(base)}; const num=v=>{ v=String(v||'').replace(/[^0-9.]/g,''); return v?+v:''; };

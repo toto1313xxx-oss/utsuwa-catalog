@@ -66,3 +66,14 @@ WW ホワイトホールパウダールビー, WW プシュケ, WW ハンティ�
 - アラビア（フィンランド）：https://en.wikipedia.org/wiki/Arabia_(brand) / https://snl.no/Arabia_-_selskap / https://www.finnishdesignshop.com/en-ax/manufacturer/arabia / https://www.1stdibs.com/furniture/dining-entertaining/ceramics/ulla-procope-arabia-rosmarin-tea-service-4-teapot-1960s/id-f_46157702 / https://www.astialiisa.com/product/816/arabia-anemone-coffee-cup-015l-vintage
 - AR アネモネ（en・material・technique・designer・status）：https://www.chairish.com/product/35488369/vintage-anemone-blue-by-arabia-of-finland-flat-cups-and-saucers-designed-by-ulla-procope-16-pieces / https://www.astialiisa.com/product/816/arabia-anemone-coffee-cup-015l-vintage / https://tacksamycket.jp/en/products/arabia-%E3%82%A2%E3%83%8D%E3%83%A2%E3%83%8D-anemone-%E3%83%86%E3%82%A3%E3%83%BC%E3%82%AB%E3%83%83%E3%83%97-%E3%82%BD%E3%83%BC%E3%82%B5%E3%83%BC / https://collections.arts.ac.uk/objects/37567/-
 - 製造年は専門販売店の多くが1962〜1976年とする（1968〜1996年とする販売店もあり、多数側を採用）
+
+## アラビア／パラティッシ（2026-12-26 追記）
+- 1969年 ビルゲル・カイピアイネン作、果実・すみれ・カシス、黒白版あり：https://www.finnishdesignshop.com/en-nl/product/paratiisi-bowl-17-cm ／ https://finnishdesignshop.com/en-nl/product/paratiisi-plate-oval-25-cm-black
+- 1987年 再生産：https://collectorsweekly.com/stories/184990-birger-kaipiainen--paratiisi-box--arab（designed-in-finland.com の引用）
+
+## マイセン／波の戯れ（Wellenspiel Relief）
+- 1993〜1996年 ザビーネ・ヴァックスのもとで開発：https://www.meissen.com/en/waves
+- 浮き彫りはヨルク・ダニエルチクが釣りの体験から：https://www.meissen.com/de/000001-29722-1.html
+
+## マイセン／フラワーブーケ・金彩ピンクローズ
+- 店内の写真に見える特徴（花の絵付け・金縁・白鳥形の把手）のみ記載。正式な柄名・年代は未確認のため書いていない。
