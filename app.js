@@ -61,7 +61,7 @@ function smallUrl(p){
   return smallP.get(p);
 }
 const cssUrl = u => `url('${u.replace(/["'()<>\s\\]/g, c=>'%'+c.charCodeAt(0).toString(16).padStart(2,'0'))}')`;
-const bgS = p => !isStored(p) ? bg(p) : small.has(p) ? `style="background-image:${cssUrl(small.get(p))}"` : `data-th="${esc(p)}"`;
+const bgS = p => p?.blob ? `style="background-image:${cssUrl(p.url)}"` : !isStored(p) ? bg(p) : small.has(p) ? `style="background-image:${cssUrl(small.get(p))}"` : `data-th="${esc(p)}"`;
 const thIO = new IntersectionObserver(es=>es.forEach(async e=>{ if(!e.isIntersecting) return; thIO.unobserve(e.target); const p=e.target.dataset.th, u=await smallUrl(p); if(u) e.target.style.backgroundImage=cssUrl(u); }),{ rootMargin:'500px' });   // 画面に近づいた写真だけ読む
 new MutationObserver(ms=>{ for(const m of ms) for(const n of m.addedNodes) if(n.nodeType===1){ if(n.dataset.th) thIO.observe(n); n.querySelectorAll('[data-th]').forEach(x=>thIO.observe(x)); } }).observe(document.body,{ childList:true, subtree:true });
 
@@ -95,7 +95,7 @@ function mockApi(){
       const n=Math.max(0,...db.items.filter(i=>sids.includes(i.series_id)).map(i=>parseInt(String(i.code).split('-').pop())||0)); return `${b.code}-${String(n+1).padStart(3,'0')}`; },
     async settings(){ try{ return JSON.parse(localStorage.getItem('tw_settings')||'{}'); }catch(e){ return {}; } },
     async setSetting(k,v){ const o=await this.settings(); o[k]=v; localStorage.setItem('tw_settings',JSON.stringify(o)); },
-    async upload(file){ return new Promise(r=>{ const fr=new FileReader(); fr.onload=()=>r(fr.result); fr.readAsDataURL(file); }); },
+    async upload(ph){ return new Promise(r=>{ const fr=new FileReader(); fr.onload=()=>r(fr.result); fr.readAsDataURL(ph.blob); }); },
   };
 }
 
@@ -154,13 +154,15 @@ async function supaApi(){
       const [brands,series,items,stock_log,app_settings] = await Promise.all([allRows('brands','id'),allRows('series','id'),allRows('items','id'),allRows('stock_log','id'),allRows('app_settings','key')]);
       return { brands, series, items, stock_log, app_settings };
     },
-    async upload(file){
-      const blob = await shrink(file,1280,0.8);
-      const path = `${new Date().toISOString().slice(0,7)}/${crypto.randomUUID()}.jpg`;
-      chk(await sb.storage.from('photos').upload(path, blob, { contentType:'image/jpeg', upsert:false, cacheControl:YEAR }));
-      const t = await shrink(blob,640,0.75);
-      if(t && t!==blob){ small.set(path,URL.createObjectURL(t)); this.putThumb(path,t).catch(()=>{}); }   // 失敗しても、次に表示した時に作り直す
-      return path;
+    async upload(ph){   // ph = { blob, path }。押し直しても同じ名前で送るので、二重に保管されない
+      ph.path ||= `${new Date().toISOString().slice(0,7)}/${crypto.randomUUID()}.jpg`;
+      if(ph.done) return ph.path;
+      const { error } = await sb.storage.from('photos').upload(ph.path, ph.blob, { contentType:'image/jpeg', upsert:false, cacheControl:YEAR });
+      if(error && !/exists|duplicate/i.test(error.message||'')) throw error;
+      ph.done = true;
+      const t = await shrink(ph.blob,640,0.75);
+      if(t && t!==ph.blob){ small.set(ph.path,URL.createObjectURL(t)); this.putThumb(ph.path,t).catch(()=>{}); }   // 失敗しても、次に表示した時に作り直す
+      return ph.path;
     },
     async putThumb(p, blob){ await sb.storage.from('photos').upload('t/'+p, blob, { contentType:'image/jpeg', upsert:false, cacheControl:YEAR }); },   // すでにあれば何もしない
   };
@@ -206,6 +208,7 @@ const go = h => { location.hash = h; };
 if('scrollRestoration' in history) history.scrollRestoration='manual';
 let guard=null;   // 編集中のフォーム { hash, dirty() }。保存せずに離れようとした時に確認する
 let asking=false;
+let draft=null;   // 品目の入力途中でシリーズを作りに行く間、入力と写真を預かる
 window.addEventListener('hashchange', async ()=>{
   if(!guard || location.hash===guard.hash) { if(!guard) render(); return; }
   if(!guard.dirty()){ guard=null; return render(); }
@@ -224,7 +227,7 @@ function render(){
   const [a,b,c] = route(), key=keyOf(location.hash), y=window.scrollY;
   if(shown!==null) scrollPos.set(shown, y);
   const back = shown===key || (shown!==null && depthOf(key)<depthOf(shown));
-  shown=key; guard=null;
+  shown=key; guard=null; if(a!=='edit') draft=null;
   if(a==='s' && b) viewSeries(b);
   else if(a==='i' && b) viewItem(b);
   else if(a==='edit' && b==='i') editItem(c);
@@ -869,9 +872,10 @@ async function loadHist(id){
 /* ---------- edit item ---------- */
 async function editItem(idq){
   const [id, qs] = (idq||'').split('?');
+  const dr = draft?.hash===location.hash ? draft : null; draft=null;   // シリーズを作って戻ってきた時の続き
   const isNew = id==='new';
   const pre = new URLSearchParams(qs||'');
-  const base = isNew ? { code:'', series_id: pre.get('s') || '', category:'', spec:'', buy:'', sell:'', stock:0, photos:[], memo:'', needs_check:'', color:'', color_est:false } : state.items.find(i=>i.id===id);
+  const base = dr ? dr.base : isNew ? { code:'', series_id: pre.get('s') || '', category:'', spec:'', buy:'', sell:'', stock:0, photos:[], memo:'', needs_check:'', color:'', color_est:false } : state.items.find(i=>i.id===id);
   if(!base) return go('/');
   const it = structuredClone(base);
   const cats = [...new Set([...CAT_ORDER, ...state.items.map(i=>i.category)])];
@@ -886,7 +890,7 @@ async function editItem(idq){
     <div class="phgrid" id="phs"></div>
     <p class="hint">1枚目が一覧の表紙になります。×で外せます。</p>
     <div class="field"><label>シリーズ${REQ}</label><select name="series_id" required><option value="">選択してください</option>${seriesOpts}</select>
-      <p class="hint">無いシリーズは <a href="#/edit/s/new" style="color:var(--gold)">新規シリーズを作成</a></p></div>
+      <p class="hint">無いシリーズは <a href="#/edit/s/new" id="mkser" style="color:var(--gold)">新規シリーズを作成</a>（入力と写真は残ります）</p></div>
     <div class="two">
       <div class="field"><label>品目${REQ}</label><input name="category" list="cats" required value="${esc(it.category)}" placeholder="カップ＆ソーサー"><datalist id="cats">${cats.map(c=>`<option value="${esc(c)}">`).join('')}</datalist></div>
       <div class="field"><label>仕様（サイズ・種類）</label><input name="spec" value="${esc(it.spec)}" placeholder="27cm / トリオ"></div>
@@ -918,7 +922,7 @@ async function editItem(idq){
   <input type="file" id="cam" accept="image/*" capture="environment" hidden>
   <input type="file" id="lib" accept="image/*" multiple hidden>
   </main>`;
-  const form=document.getElementById('f'); const up=uploads(form);
+  const form=document.getElementById('f'); const up=picker(form);
   const drawPh = () => {
     if(!form.isConnected) return;   // 送信中に画面を離れた
     document.getElementById('phs').innerHTML = it.photos.map((p,k)=>`<div class="pi" ${bgS(p)}><button type="button" data-rm="${k}" aria-label="写真を外す">×</button>${k===0?'<span class="lead">表紙</span>':''}</div>`).join('')
@@ -933,10 +937,16 @@ async function editItem(idq){
     await up(files, p=>{ it.photos.push(p); drawPh(); });
   };
   document.getElementById('cam').onchange=onFiles; document.getElementById('lib').onchange=onFiles;
-  formHelp(document.getElementById('f'), ()=>JSON.stringify(it.photos));
+  formHelp(form, ()=>photoKeys(it.photos));
+  if(dr){ Object.assign(it, dr.it); drawPh();
+    for(const [k,v] of Object.entries(dr.fields)) if(form.elements[k]) form.elements[k].value=v;
+    if(dr.open) form.querySelectorAll('details').forEach(d=>d.open=true); }
+  document.getElementById('mkser').onclick=e=>{ e.preventDefault(); if(up.busy()) return toast('写真を読み込み中です。少しお待ちください');
+    draft={ hash:location.hash, base, it, fields:Object.fromEntries([...new FormData(form)].filter(([,v])=>typeof v==='string')), open:!!form.querySelector('details[open]') };
+    guard=null; go('/edit/s/new'); };
   let auto=null;   // 自動で付けた番号。押し直しても同じ番号を使う
   form.onsubmit=async e=>{
-    e.preventDefault(); if(up.busy()) return toast('写真を送信中です。終わるまでお待ちください');
+    e.preventDefault(); if(up.busy()) return toast('写真を読み込み中です。少しお待ちください');
     const fd=new FormData(form), sv=document.getElementById('sv');
     try{
       Object.assign(it, { series_id:fd.get('series_id'), category:fd.get('category').trim(), spec:fd.get('spec').trim(), buy:+fd.get('buy'), sell:+fd.get('sell'),
@@ -948,6 +958,7 @@ async function editItem(idq){
     }catch(err){ toast(err.message); showField(form, err.field); return; }
     sv.disabled=true;
     try{
+      it.photos = await sendPhotos(it.photos, sv);
       if(!it.code){ const bid=seriesById(it.series_id).brand_id; if(auto?.bid!==bid) auto={ bid, code:await api.nextCode(bid) }; it.code=auto.code; }
       if(isNew){ it.id ||= crypto.randomUUID(); it.sort = Math.max(0,...state.items.map(i=>i.sort||0))+1; }
       else if(it.stock!==(base.stock??null)) await api.setStock(it.id, base.stock??null, it.stock);
@@ -969,16 +980,27 @@ async function editItem(idq){
 /* ---------- 入力欄の共通動作 ---------- */
 // ・Enterで保存されない（次の欄へ進む）・説明文の欄は文字量に合わせて伸びる
 // ・変更したままキャンセルしたら確認する・新品価格を入れたら確認日に今日を入れる
-// 写真の送信：終わるまで保存を止め、失敗は成功の表示で隠さない
-function uploads(form){
+// 写真は選んだ時に端末内で縮めておき、「保存」を押した時に初めて送る（使わなかった写真を残さない）
+async function preparePhoto(file){
+  const b=await shrink(file,1280,0.8);
+  if(!b || (b===file && !(/^image\/(jpeg|png|webp)$/.test(file.type) && file.size<5e6))) throw new Error('この写真は読み込めませんでした');
+  return { blob:b, url:URL.createObjectURL(b) };
+}
+function picker(form){
   let n=0;
-  const run=async(files, add)=>{ if(!files.length) return; const sv=form.querySelector('#sv'); n++; sv.disabled=true; sv.textContent='写真を送信中…'; toast('写真を送信中…');
-    let ok=0, bad=null;
-    for(const f of files){ try{ const p=await api.upload(f); add(p); ok++; }catch(err){ bad=err; } }
-    if(!--n){ sv.disabled=false; sv.textContent='保存'; }
-    if(form.isConnected) toast(bad ? `${files.length-ok}枚は追加できませんでした：${errMsg(bad)}` : '写真を追加しました'); };
+  const run=async(files, add)=>{ if(!files.length) return; const sv=form.querySelector('#sv'); n++; sv.disabled=true;
+    let bad=0; for(const f of files){ try{ add(await preparePhoto(f)); }catch(err){ bad++; } }
+    if(!--n) sv.disabled=false;
+    if(bad && form.isConnected) toast(`${bad}枚は読み込めませんでした。別の写真でお試しください`); };
   run.busy=()=>n>0; return run;
 }
+async function sendPhotos(list, sv){   // まだ送っていない写真だけ送り、保管名の一覧を返す
+  const total=list.filter(p=>p?.blob&&!p.done).length; let k=0; const out=[];
+  try{ for(const p of list){ if(!p?.blob){ out.push(p); continue; } if(!p.done) sv.textContent=`写真を送信中… ${++k}/${total}`; out.push(await api.upload(p)); } }
+  finally{ sv.textContent='保存'; }
+  return out;
+}
+const photoKeys = l => JSON.stringify(l.map(p=>p?.blob?p.url:p));
 function showField(form, name){ const el=name&&form.elements[name]; if(!el) return; const d=el.closest('details'); if(d) d.open=true; el.focus(); }
 function formHelp(f, extra){
   const snap=()=>JSON.stringify([...new FormData(f)].filter(([,v])=>typeof v==='string'))+(extra?extra():'');
@@ -1025,23 +1047,24 @@ function editSeries(id){
     <div class="savebar"><button class="btn" type="submit" id="sv">保存</button></div>
     ${isNew?'':'<div class="actions"><button class="btn danger" type="button" id="del">このシリーズを削除</button></div>'}
   </form><input type="file" id="lib" accept="image/*" hidden></main>`;
-  const form=document.getElementById('f'); const up=uploads(form);
+  const form=document.getElementById('f'); const up=picker(form);
   const drawHero = () => {
     if(!form.isConnected) return;
-    const opts = [...new Set([s.hero_photo, ...photos].filter(Boolean))];
-    document.getElementById('hero').innerHTML = opts.map(p=>`<div class="pi" ${bgS(p)} data-pick="${esc(p)}" style="cursor:pointer;${p===s.hero_photo?'outline:3px solid var(--gold);outline-offset:2px':''}">${p===s.hero_photo?'<span class="lead">表紙</span>':''}</div>`).join('')
+    if(s.hero_photo && !photos.includes(s.hero_photo)) photos.unshift(s.hero_photo);
+    const opts = photos;
+    document.getElementById('hero').innerHTML = opts.map((p,k)=>`<div class="pi" ${bgS(p)} data-pick="${k}" style="cursor:pointer;${p===s.hero_photo?'outline:3px solid var(--gold);outline-offset:2px':''}">${p===s.hero_photo?'<span class="lead">表紙</span>':''}</div>`).join('')
       + `<button type="button" class="add" id="up">${ICON.cam}写真を追加</button>`;
-    document.querySelectorAll('[data-pick]').forEach(d=>d.onclick=()=>{ s.hero_photo = s.hero_photo===d.dataset.pick ? '' : d.dataset.pick; drawHero(); });
+    document.querySelectorAll('[data-pick]').forEach(d=>d.onclick=()=>{ const p=opts[+d.dataset.pick]; s.hero_photo = s.hero_photo===p ? '' : p; drawHero(); });
     document.getElementById('up').onclick=()=>document.getElementById('lib').click();
   };
   drawHero();
   document.getElementById('lib').onchange=async e=>{ const f=e.target.files[0]; e.target.value=''; if(f) await up([f], p=>{ s.hero_photo=p; drawHero(); }); };
   const sel=document.querySelector('[name=brand_id]');
   sel.onchange=()=>{ document.getElementById('nb').hidden = sel.value!=='new'; };
-  formHelp(document.getElementById('f'), ()=>s.hero_photo||'');
+  formHelp(document.getElementById('f'), ()=>photoKeys([s.hero_photo||'']));
   let made=null;   // 作成済みのブランド。シリーズの保存だけ失敗した時に作り直さない
   form.onsubmit=async e=>{
-    e.preventDefault(); if(up.busy()) return toast('写真を送信中です。終わるまでお待ちください');
+    e.preventDefault(); if(up.busy()) return toast('写真を読み込み中です。少しお待ちください');
     const fd=new FormData(e.target); const sv=document.getElementById('sv'); sv.disabled=true;
     try{
       let bid = fd.get('brand_id');
@@ -1056,8 +1079,11 @@ function editSeries(id){
       if(hasInfo()) s.info=readSeriesInfo(fd, base);
       if(isNew) s.id ||= crypto.randomUUID();
       if(isNew) s.sort = Math.max(0,...state.series.map(x=>x.sort||0))+1;
+      s.hero_photo = (await sendPhotos([s.hero_photo||''], sv))[0];
       const saved = await api.saveSeries(s, isNew?null:base);
-      await refreshAfter(()=>{ if(made) putLocal(state.brands,{ sort:state.brands.length+1, info:{}, ...made }); putLocal(state.series, saved); }); guard=null; state.brand = saved.brand_id; toast('保存しました'); location.replace('#/s/'+saved.id);
+      await refreshAfter(()=>{ if(made) putLocal(state.brands,{ sort:state.brands.length+1, info:{}, ...made }); putLocal(state.series, saved); }); guard=null; state.brand = saved.brand_id;
+      if(draft){ draft.fields.series_id=saved.id; toast('シリーズを作りました。品目の入力に戻ります'); history.back(); return; }
+      toast('保存しました'); location.replace('#/s/'+saved.id);
     }catch(err){ toast('保存できませんでした：'+errMsg(err)); sv.disabled=false; }
   };
   const del=document.getElementById('del');
