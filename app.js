@@ -96,6 +96,7 @@ function mockApi(){
     async settings(){ try{ return JSON.parse(localStorage.getItem('tw_settings')||'{}'); }catch(e){ return {}; } },
     async setSetting(k,v){ const o=await this.settings(); o[k]=v; localStorage.setItem('tw_settings',JSON.stringify(o)); },
     async upload(ph){ return new Promise(r=>{ const fr=new FileReader(); fr.onload=()=>r(fr.result); fr.readAsDataURL(ph.blob); }); },
+    aiPick: null,   // お試し版ではAI判定を使わない
   };
 }
 
@@ -177,6 +178,7 @@ async function supaApi(){
       for(let k=0;k<go.length;k+=100){ const part=go.slice(k,k+100); const r=chk(await sb.storage.from('photos').remove(part.flatMap(p=>[p,'t/'+p]))); n+=r.filter(x=>part.includes(x.name)).length; }
       return n;
     },
+    async aiPick(q, c){ const { data, error } = await sb.functions.invoke('photo-ai', { body:{ q, c } }); if(error) throw error; return data; },   // 写真で探す：AIで候補を選び直す
     async putThumb(p, blob){ await sb.storage.from('photos').upload('t/'+p, blob, { contentType:'image/jpeg', upsert:false, cacheControl:YEAR }); },   // すでにあれば何もしない
   };
 }
@@ -680,6 +682,23 @@ async function photoSearch(file){
   await ensureEmb([...owners.keys()], (i,n)=>alive&&setStage(`<span class="ps-spin"></span>新しく追加された写真を読み込んでいます… ${i}/${n}`));
   if(!alive) return; setStage('');
   const L=EM.LEVEL;
+  // AI判定（Claude Haiku）：今の候補（最大6件）から同じ柄を選ばせる。範囲（ブランド）ごとに1回
+  const ai=new Map();   // scope → {st:'run'|'done'|'err', ids:[シリーズid], pick, conf}
+  let qB64=null;
+  const toB64=b=>new Promise((ok,ng)=>{ const fr=new FileReader(); fr.onload=()=>ok(String(fr.result).split(',')[1]||''); fr.onerror=ng; fr.readAsDataURL(b); });
+  const srcOf=p=>!p||/^https:/.test(p) ? null : p.includes('/') ? 'store:'+p : 'repo:'+p;
+  async function runAI(sc, list){
+    if(!api.aiPick || ai.has(sc)) return;
+    const cs=list.map(c=>({ s:srcOf(c.p), l:`${brandById(c.o.series.brand_id)?.name||''} ${c.o.series.name}`.slice(0,80), id:c.o.series.id })).filter(x=>x.s);
+    if(!cs.length) return;
+    const st={ st:'run', ids:cs.map(x=>x.id) }; ai.set(sc,st); draw();
+    try{
+      qB64 ||= await toB64(await shrink(file,1024,0.85));
+      const r=await api.aiPick(qB64, cs.map(({s,l})=>({s,l})));
+      Object.assign(st,{ st:'done', pick:r.pick, conf:r.conf });
+    }catch(e){ st.st='err'; }
+    if(alive && scope===sc) draw();
+  }
   const draw=()=>{
     if(!alive) return;
     const scopes=[[0,'全ブランド'],...state.brands.map(b=>[b.id,b.name])];
@@ -688,15 +707,23 @@ async function photoSearch(file){
     const best=new Map();
     for(const [p,o] of owners){ if(!o.series || !(scope===0 || o.series.brand_id===scope)) continue; const f=EIDX.get(p); if(!f) continue;
       const sc=EM.cos(q,f); const cur=best.get(o.series.id); if(!cur || sc>cur.sc) best.set(o.series.id,{sc,p,o}); }
-    const list=[...best.values()].sort((a,b)=>b.sc-a.sc).slice(0,6);
+    let list=[...best.values()].sort((a,b)=>b.sc-a.sc).slice(0,6);
+    if(!ai.has(scope) && list.length) setTimeout(()=>runAI(scope, list));
+    const A=ai.get(scope), aiId = A?.st==='done' && A.pick>=0 ? A.ids[A.pick] : null;
+    if(aiId){ const k=list.findIndex(c=>c.o.series.id===aiId); if(k>0) list=[list[k],...list.slice(0,k),...list.slice(k+1)]; }   // AIが選んだものを先頭に
+    const AI_LAB={ high:'AI判定', mid:'AI判定（たぶん）', low:'AI判定（自信なし）' };
+    const aiNote = !A ? '' : A.st==='run' ? '<div class="ps-ai-note"><span class="ps-spin"></span>AIが候補を確認しています…</div>'
+      : A.st==='err' ? '<div class="ps-ai-note">AI判定は使えませんでした。下の候補はそのまま使えます。</div>'
+      : A.pick<0 ? '<div class="ps-weak">AI判定：候補の中に同じ柄はなさそうです。未登録の柄かもしれません。</div>' : '';
     el.querySelector('#pss').textContent = `${scope===0?'全ブランド':(brandById(scope)?.name||'')}から ${best.size} シリーズを照合`;
-    const weak = list.length && list[0].sc < L.mid;
+    const weak = list.length && list[0].sc < L.mid && !(aiId && A.conf!=='low');   // AIがはっきり選んだ時は出さない
     const lab = sc => sc>=L.high ? '<em class="ps-lv hi">近い</em>' : sc>=L.mid ? '<em class="ps-lv">やや近い</em>' : '';
-    el.querySelector('#psres').innerHTML = list.length ? (weak?'<div class="ps-weak">登録されているシリーズに、はっきり近いものは見つかりませんでした。似ている順に出しています。未登録の柄かもしれません。</div>':'')+`<h4>候補</h4>`+list.map((c,k)=>{
+    el.querySelector('#psres').innerHTML = list.length ? aiNote+(weak && !(A?.st==='done' && A.pick<0)?'<div class="ps-weak">登録されているシリーズに、はっきり近いものは見つかりませんでした。似ている順に出しています。未登録の柄かもしれません。</div>':'')+`<h4>候補</h4>`+list.map((c,k)=>{
       const pct=Math.round(100*(c.sc-0.80)/(0.95-0.80));   // 近さ（0.80〜0.95）をそのまま帯の長さに
-      return `<button class="ps-row" data-s="${esc(c.o.series.id)}" data-i="${esc(c.o.item?.id||'')}">
+      const isAI = aiId && c.o.series.id===aiId;
+      return `<button class="ps-row ${isAI?'ai':''}" data-s="${esc(c.o.series.id)}" data-i="${esc(c.o.item?.id||'')}">
         <span class="ps-rank">${k+1}</span><span class="toc-ph" ${bgS(c.p)}></span>
-        <span class="toc-name"><b class="tocb">${esc(brandById(c.o.series.brand_id)?.name||'')}</b>${esc(c.o.series.name)}${lab(c.sc)}${c.o.item?`<small class="ps-it">${esc(itemTitle(c.o.item))}　売 ${yen(c.o.item.sell)}</small>`:''}
+        <span class="toc-name"><b class="tocb">${esc(brandById(c.o.series.brand_id)?.name||'')}</b>${esc(c.o.series.name)}${isAI?`<em class="ps-ai ${A.conf}">${AI_LAB[A.conf]||'AI判定'}</em>`:lab(c.sc)}${c.o.item?`<small class="ps-it">${esc(itemTitle(c.o.item))}　売 ${yen(c.o.item.sell)}</small>`:''}
           <span class="ps-bar ${c.sc<L.mid?'lo':''}"><i style="width:${Math.max(4,Math.min(100,pct))}%"></i></span></span></button>`; }).join('')
       : '<div class="empty-state"><b>候補がありません</b>ブランドを「全ブランド」にしてお試しください</div>';
     el.querySelectorAll('.ps-row').forEach(b=>b.onclick=()=>{ close(); go(b.dataset.i ? '/i/'+b.dataset.i : '/s/'+b.dataset.s); });

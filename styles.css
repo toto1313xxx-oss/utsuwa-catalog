@@ -553,3 +553,10 @@ details.opt .field input,details.opt .field select,details.opt .field textarea{b
 .ps-weak{margin:10px 0 2px;padding:10px 12px;border-radius:10px;background:#FBF3E2;border:1px solid #EBD3A3;color:#6E4A10;font-size:12.5px;line-height:1.7}
 .ps-bar.lo i{background:linear-gradient(90deg,#C9C2B4,#DDD6C8)}
 >>>>>>> 3242340 (写真で探す：照合を画像の特徴ベクトル（MobileNetV3）に置き換え。背景の影響を減らす中央切り出し、近さの目安表示、未登録の柄の注意を追加。旧方式（色・模様＋OpenCV特徴点）を削除)
+
+/* ---------- 写真で探す：AI判定（2026-12-27） ---------- */
+.ps-ai{display:inline-block;margin-left:6px;padding:1px 8px;border-radius:9px;font:600 11px/1.6 var(--sans);font-style:normal;vertical-align:2px;background:var(--navy);color:var(--gold2)}
+.ps-ai.mid{background:rgba(18,26,49,.12);color:var(--navy)}
+.ps-ai.low{background:transparent;color:var(--mute);border:1px dashed var(--line)}
+.ps-row.ai{box-shadow:inset 3px 0 0 var(--gold)}
+.ps-ai-note{margin:10px 0 2px;padding:9px 12px;border-radius:10px;background:var(--ivory2,#f3eee2);color:var(--ink2);font-size:12.5px;display:flex;align-items:center;gap:8px}
