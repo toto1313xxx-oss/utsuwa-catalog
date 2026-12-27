@@ -537,6 +537,7 @@ details.opt .field input,details.opt .field select,details.opt .field textarea{b
 .savebar .btn{width:100%;box-shadow:0 6px 18px rgba(27,36,64,.18)}
 .form .actions{margin-top:6px}
 .form .actions .btn.danger{height:42px;font-size:14px}
+<<<<<<< HEAD
 #lclr{margin-top:10px;height:44px}
 .unused .phgrid{margin-top:12px}
 .unused .pi{padding:0;border:0;cursor:pointer;opacity:.45}
@@ -544,3 +545,11 @@ details.opt .field input,details.opt .field select,details.opt .field textarea{b
 .up-foot{padding:12px 16px calc(12px + env(safe-area-inset-bottom));border-top:1px solid #E6DECF;background:#FFFEFA}
 .sheet{max-height:92dvh;overflow-y:auto}
 .unused{z-index:39}
+=======
+
+/* ---------- 写真で探す：近さの目安（2026-12-27） ---------- */
+.ps-lv{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:9px;background:rgba(176,141,76,.14);color:#7a5c24;font:600 11px/1.6 var(--sans);font-style:normal;vertical-align:2px}
+.ps-lv.hi{background:#2F5D50;color:#fff}
+.ps-weak{margin:10px 0 2px;padding:10px 12px;border-radius:10px;background:#FBF3E2;border:1px solid #EBD3A3;color:#6E4A10;font-size:12.5px;line-height:1.7}
+.ps-bar.lo i{background:linear-gradient(90deg,#C9C2B4,#DDD6C8)}
+>>>>>>> 3242340 (写真で探す：照合を画像の特徴ベクトル（MobileNetV3）に置き換え。背景の影響を減らす中央切り出し、近さの目安表示、未登録の柄の注意を追加。旧方式（色・模様＋OpenCV特徴点）を削除)

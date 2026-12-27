@@ -1,0 +1,1 @@
+emb-mnv3-int8-v1.onnx: timm mobilenetv3_large_100 (ImageNet, weights from github.com/rwightman/pytorch-image-models releases, Apache-2.0), classifier removed, GeM pooling + L2, dynamic int8 quantization.

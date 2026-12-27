@@ -1,9 +1,0 @@
-<!doctype html><meta charset=utf-8><script type=module>
-import {extract,pack} from '../imgsearch.js'; import {loadCV,detect,encodeIndex,INDEX_K} from '../kpmatch.js';
-const names=await (await fetch('photos.json')).json(); // 索引に入れる写真のファイル名一覧
-const photos={}, feats=[]; for(const n of names){ const f=await extract('../photos/'+n); feats.push(f.mom); photos[n]=pack(f); }
-const sd=Array.from({length:18},(_,i)=>{const v=feats.map(m=>m[i]),mu=v.reduce((a,b)=>a+b)/v.length;return +Math.max(1e-3,Math.sqrt(v.reduce((a,b)=>a+(b-mu)**2,0)/v.length)).toFixed(4)});
-const cv=await loadCV(); const t0=performance.now(); const kp=[]; for(const n of names) kp.push(await detect(cv,'../photos/'+n,INDEX_K));
-const bin=new Uint8Array(encodeIndex(kp)); let s=''; for(let i=0;i<bin.length;i+=8192) s+=String.fromCharCode(...bin.subarray(i,i+8192));
-window.RESULT={index:{v:4,momSd:sd,photos}, kpNames:names, kpB64:btoa(s), kpMs:(performance.now()-t0)/names.length}; document.title='done';
-</script>

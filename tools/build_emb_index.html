@@ -1,0 +1,7 @@
+<!doctype html><meta charset=utf-8><script type=module>
+import {embed,pack,toB64,DIM} from '../embed.js';
+const names=await (await fetch('photos.json')).json(); const out=new Uint8Array(names.length*(4+DIM)); const t0=performance.now();
+for(let i=0;i<names.length;i++){ out.set(pack(await embed('../photos/'+names[i])), i*(4+DIM)); }
+let s=''; for(let i=0;i<out.length;i+=8192) s+=String.fromCharCode(...out.subarray(i,i+8192));
+window.RESULT={names,b64:btoa(s),msPer:(performance.now()-t0)/names.length}; document.title='done';
+</script>

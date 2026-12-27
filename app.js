@@ -621,33 +621,26 @@ function scrollToEl(el){ if(!el) return;
 }
 
 /* ---------- 写真で探す ---------- */
-// 第1段：色・模様・線の向きで全写真を即時に照合（imgsearch.js）
-// 第2段：柄の特徴点を照合し、位置関係が合う点の多い写真を加点して並べ替え（kpmatch.js / OpenCV）
-let IS=null, IDX=null, KM=null, KPI=null;
-const EXTRA_KEY='tw_idx_extra_v4';
-async function loadIndex(){
-  if(!IS) IS = await import('./imgsearch.js');
-  if(!IDX){
-    const r = await fetch('photo-index.json',{cache:'no-cache'}); const j = r.ok ? await r.json() : {photos:{}};
-    if(j.momSd) IS.setMomSd(j.momSd);
-    IDX = new Map(Object.entries(j.photos).map(([k,v])=>[k,IS.unpack(v)]));
-    try{ const ex=JSON.parse(localStorage.getItem(EXTRA_KEY)||'{}'); for(const [k,v] of Object.entries(ex)) IDX.set(k,IS.unpack(v)); }catch(e){}
+// 画像の特徴ベクトル（embed.js）で全写真と照合し、シリーズごとに一番近い写真の近さで並べる
+// 後から追加された写真は端末で特徴を作り、この端末に保存（次回からは計算しない）
+let EM=null, EIDX=null;
+const EMB_KEY='tw_emb_v1';
+async function loadEmb(){
+  if(!EM) EM = await import('./embed.js');
+  if(!EIDX){
+    EIDX = await EM.loadIndex();
+    try{ const ex=JSON.parse(localStorage.getItem(EMB_KEY)||'{}'); for(const [k,v] of Object.entries(ex)) EIDX.set(k,EM.unpack(EM.fromB64(v))); }catch(e){}
   }
 }
-async function ensureIndexed(photos){   // 後から追加された写真は端末で特徴量を作って保存
-  const miss = photos.filter(p=>!IDX.has(p) && photoUrl(p)); if(!miss.length) return;
-  let ex={}; try{ ex=JSON.parse(localStorage.getItem(EXTRA_KEY)||'{}'); }catch(e){}
-  for(const p of miss){ try{ const f=await IS.extract(await smallUrl(p)); IDX.set(p,f); ex[p]=IS.pack(f); }catch(e){} }
-  try{ localStorage.setItem(EXTRA_KEY, JSON.stringify(ex)); }catch(e){}
-}
-async function loadKp(){   // 特徴点の索引とOpenCVを読み込む（初回のみ、以後はキャッシュ）
-  if(!KM) KM = await import('./kpmatch.js');
-  if(!KPI){
-    const [cv, meta, bin] = await Promise.all([KM.loadCV(), fetch('kp-index.json').then(r=>r.json()), fetch('kp-index.bin').then(r=>r.arrayBuffer())]);
-    const kp = KM.parseIndex(bin, meta.names); const mats = new Map();
-    KPI = { cv, kp, mats, mat(p){ let m=mats.get(p); if(!m){ const k=kp[p]; m=cv.matFromArray(k.n,32,cv.CV_8U,k.desc); mats.set(p,m); } return m; } };
+async function ensureEmb(photos, prog){
+  const miss = photos.filter(p=>!EIDX.has(p) && photoUrl(p)); if(!miss.length) return;
+  let ex={}; try{ ex=JSON.parse(localStorage.getItem(EMB_KEY)||'{}'); }catch(e){}
+  for(let i=0;i<miss.length;i++){ const p=miss[i];
+    try{ const v=await EM.embed(await smallUrl(p)); EIDX.set(p,v); ex[p]=EM.toB64(EM.pack(v)); }catch(e){}
+    prog?.(i+1, miss.length);
+    if(i%5===4){ try{ localStorage.setItem(EMB_KEY, JSON.stringify(ex)); }catch(e){} }
   }
-  return KPI;
+  try{ localStorage.setItem(EMB_KEY, JSON.stringify(ex)); }catch(e){}
 }
 function photoOwners(){
   const m=new Map();
@@ -660,6 +653,7 @@ function photoSourceMenu(){
   const el=document.createElement('div'); el.className='sheet-wrap';
   el.innerHTML=`<div class="sheet"><p class="askmsg">写真で探す</p><button class="btn" data-a="cam">撮影して探す</button><button class="btn ghost" data-a="lib">保存した写真から選ぶ</button><button class="btn ghost" data-a="x" style="border-color:transparent">閉じる</button></div>`;
   document.body.appendChild(el);
+  import('./embed.js').then(m=>m.warmup()).catch(()=>{});   // 撮影している間に照合の準備をしておく
   el.onclick=e=>{ const a=e.target.dataset?.a; if(e.target===el||a){ el.remove(); if(a==='cam'||a==='lib') pickPhoto(a); } };
 }
 async function photoSearch(file){
@@ -675,55 +669,39 @@ async function photoSearch(file){
   const close=()=>{ alive=false; el.remove(); document.body.style.overflow=''; URL.revokeObjectURL(url); };
   el.querySelector('[data-x]').onclick=close;
   el.querySelectorAll('[data-again]').forEach(b=>b.onclick=()=>{ const src=b.dataset.again; close(); pickPhoto(src); });
-  let q;
-  try{ await loadIndex(); q = await IS.extract(file); }
-  catch(e){ el.querySelector('#psres').innerHTML='<div class="empty-state"><b>写真を読み込めませんでした</b>別の写真でお試しください</div>'; return; }
-  const owners=photoOwners();
-  const inl=new Map();            // 写真 → 一致した特徴点の数（第2段の結果）
-  let stage='pending';            // pending → running → done / failed
   const stageEl=el.querySelector('#psstage');
   const setStage=(txt)=>{ stageEl.hidden=!txt; stageEl.innerHTML=txt||''; };
-  const draw=async()=>{
+  const slow=setTimeout(()=>alive&&setStage('<span class="ps-spin"></span>照合の準備をしています（初回だけ時間がかかります）'),800);
+  let q;
+  try{ await loadEmb(); q = await EM.embed(file); }
+  catch(e){ clearTimeout(slow); setStage(''); el.querySelector('#psres').innerHTML='<div class="empty-state"><b>照合できませんでした</b>通信状態を確かめて、もう一度お試しください</div>'; return; }
+  clearTimeout(slow);
+  const owners=photoOwners();
+  await ensureEmb([...owners.keys()], (i,n)=>alive&&setStage(`<span class="ps-spin"></span>新しく追加された写真を読み込んでいます… ${i}/${n}`));
+  if(!alive) return; setStage('');
+  const L=EM.LEVEL;
+  const draw=()=>{
     if(!alive) return;
     const scopes=[[0,'全ブランド'],...state.brands.map(b=>[b.id,b.name])];
     el.querySelector('#psscope').innerHTML=scopes.map(([id,n])=>`<button class="pschip ${scope===id?'on':''}" data-sc="${id}">${esc(n)}</button>`).join('');
     el.querySelectorAll('[data-sc]').forEach(b=>b.onclick=()=>{ scope=+b.dataset.sc; draw(); });
-    const cand=[...owners.entries()].filter(([p,o])=>o.series && (scope===0 || o.series.brand_id===scope));
-    await ensureIndexed(cand.map(([p])=>p));
     const best=new Map();
-    for(const [p,o] of cand){ const f=IDX.get(p); if(!f) continue;
-      let sc=IS.score(q,f); const n=inl.get(p); if(n!=null && KM) sc+=KM.bonus(n);
-      const cur=best.get(o.series.id); if(!cur || sc>cur.sc) best.set(o.series.id,{sc,p,o,n}); }
+    for(const [p,o] of owners){ if(!o.series || !(scope===0 || o.series.brand_id===scope)) continue; const f=EIDX.get(p); if(!f) continue;
+      const sc=EM.cos(q,f); const cur=best.get(o.series.id); if(!cur || sc>cur.sc) best.set(o.series.id,{sc,p,o}); }
     const list=[...best.values()].sort((a,b)=>b.sc-a.sc).slice(0,6);
-    const top=list[0]?.sc||1, low=list[list.length-1]?.sc||0;
     el.querySelector('#pss').textContent = `${scope===0?'全ブランド':(brandById(scope)?.name||'')}から ${best.size} シリーズを照合`;
-    el.querySelector('#psres').innerHTML = list.length ? `<h4>候補</h4>`+list.map((c,k)=>{
-      const pct=Math.round(100*(c.sc-low*0.9)/Math.max(1e-6,top-low*0.9));
-      const match = c.n!=null && KM && c.n>=KM.BONUS.lo ? `<em class="ps-kp">柄一致 ${c.n}点</em>` : '';
+    const weak = list.length && list[0].sc < L.mid;
+    const lab = sc => sc>=L.high ? '<em class="ps-lv hi">近い</em>' : sc>=L.mid ? '<em class="ps-lv">やや近い</em>' : '';
+    el.querySelector('#psres').innerHTML = list.length ? (weak?'<div class="ps-weak">登録されているシリーズに、はっきり近いものは見つかりませんでした。似ている順に出しています。未登録の柄かもしれません。</div>':'')+`<h4>候補</h4>`+list.map((c,k)=>{
+      const pct=Math.round(100*(c.sc-0.80)/(0.95-0.80));   // 近さ（0.80〜0.95）をそのまま帯の長さに
       return `<button class="ps-row" data-s="${esc(c.o.series.id)}" data-i="${esc(c.o.item?.id||'')}">
         <span class="ps-rank">${k+1}</span><span class="toc-ph" ${bgS(c.p)}></span>
-        <span class="toc-name"><b class="tocb">${esc(brandById(c.o.series.brand_id)?.name||'')}</b>${esc(c.o.series.name)}${match}${c.o.item?`<small class="ps-it">${esc(itemTitle(c.o.item))}　売 ${yen(c.o.item.sell)}</small>`:''}
-          <span class="ps-bar"><i style="width:${Math.max(8,Math.min(100,pct))}%"></i></span></span></button>`; }).join('')
+        <span class="toc-name"><b class="tocb">${esc(brandById(c.o.series.brand_id)?.name||'')}</b>${esc(c.o.series.name)}${lab(c.sc)}${c.o.item?`<small class="ps-it">${esc(itemTitle(c.o.item))}　売 ${yen(c.o.item.sell)}</small>`:''}
+          <span class="ps-bar ${c.sc<L.mid?'lo':''}"><i style="width:${Math.max(4,Math.min(100,pct))}%"></i></span></span></button>`; }).join('')
       : '<div class="empty-state"><b>候補がありません</b>ブランドを「全ブランド」にしてお試しください</div>';
     el.querySelectorAll('.ps-row').forEach(b=>b.onclick=()=>{ close(); go(b.dataset.i ? '/i/'+b.dataset.i : '/s/'+b.dataset.s); });
   };
-  await draw();
-  // 第2段：全写真と柄の特徴点を照合（結果は届いた順に反映）
-  stage='running'; setStage('<span class="ps-spin"></span>柄の細部を照合しています…');
-  try{
-    const K = await loadKp(); if(!alive) return;
-    const qk = await KM.detect(K.cv, file); const M = KM.matcher(K.cv, qk);
-    try{
-      const all=[...owners.keys()]; let last=performance.now();
-      for(let i=0;i<all.length && alive;i++){
-        const p=all[i]; let t=K.kp[p];
-        if(!t && photoUrl(p)){ try{ t=K.kp[p]=await KM.detect(K.cv, await smallUrl(p), KM.INDEX_K); }catch(e){ t=K.kp[p]={n:0,pts:new Float32Array(0),desc:new Uint8Array(0)}; } }
-        inl.set(p, t && t.n>=8 ? M.inliers(t, K.mat(p)) : 0);
-        if(performance.now()-last>120){ setStage(`<span class="ps-spin"></span>柄の細部を照合しています… ${Math.round(100*(i+1)/all.length)}%`); await new Promise(r=>setTimeout(r)); last=performance.now(); }
-      }
-    } finally { M.free(); }
-    stage='done'; setStage(''); draw();
-  }catch(e){ stage='failed'; setStage('柄の照合を読み込めませんでした（色と模様だけの結果です）'); }
+  draw();
 }
 
 /* ---------- table of contents ---------- */
