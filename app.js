@@ -416,17 +416,15 @@ function bindListing(it){
 const USES=['紅茶用','コーヒー用','紅茶・コーヒー兼用','モーニング用'];
 const USE_NOTE={ '紅茶用':'口が広く浅めの形で、紅茶の色や香りを楽しみやすいカップです。', 'コーヒー用':'コーヒー向けのカップです。', '紅茶・コーヒー兼用':'紅茶にもコーヒーにも使えるカップです。', 'モーニング用':'たっぷり入る、大きめのモーニングカップです。' };
 function itemFacts(it){
-  const i=iInfo(it); const sz=sizeText(it); const r=[['形',i.shape],['用途',i.use],['サイズ',sz],['数量',i.qty],['発送の目安',i.ship]].filter(x=>x[1]);
+  const i=iInfo(it); const sz=sizeText(it); const r=[['形',i.shape],['用途',i.use],['サイズ',sz],['数量',i.qty]].filter(x=>x[1]);
   return r.length?`<dl class="desc-dl facts">${r.map(([k,v])=>`<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>`:'';
 }
-const SHIPS=['ネコポス・ゆうパケット（厚さ3cm以内）','宅急便コンパクト・ゆうパケットプラス','60サイズ','80サイズ','100サイズ','120サイズ以上'];
 const U=(u,inp)=>`<div class="u" data-u="${u}">${inp}</div>`;   // 単位を欄の右端に表示
 function itemInfoFields(it){ const i=iInfo(it); const n=(k,ph)=>`<input name="i_${k}" inputmode="decimal" value="${esc(i[k]??'')}" placeholder="${ph}">`;
-  return `<div class="sec">形・用途・寸法・数量・発送</div>
+  return `<div class="sec">形・用途・寸法・数量</div>
   <div class="three"><div class="field"><label>${isMouth(it)?'口径':'直径'}</label>${U('cm',n('dia',isMouth(it)?'':'27'))}</div><div class="field"><label>高さ</label>${U('cm',n('h',''))}</div><div class="field"><label>容量</label>${U('ml',n('cap',''))}</div></div>
   <div class="three"><div class="field"><label>幅</label>${U('cm',n('w',''))}</div><div class="field"><label>奥行</label>${U('cm',n('d',''))}</div><div class="field"><label>数量</label><input name="i_qty" value="${esc(i.qty||'')}" placeholder="ペア"></div></div>
-  <div class="two"><div class="field"><label>形の名前</label><input name="i_shape" value="${esc(i.shape||'')}" placeholder="リー"></div><div class="field"><label>用途</label><select name="i_use"><option value="">—</option>${[...new Set([...USES,i.use].filter(Boolean))].map(x=>`<option ${i.use===x?'selected':''}>${esc(x)}</option>`).join('')}</select></div></div>
-  <div class="field"><label>発送の目安</label><select name="i_ship"><option value="">—</option>${SHIPS.map(x=>`<option ${i.ship===x?'selected':''}>${x}</option>`).join('')}</select></div>`; }
+  <div class="two"><div class="field"><label>形の名前</label><input name="i_shape" value="${esc(i.shape||'')}" placeholder="リー"></div><div class="field"><label>用途</label><select name="i_use"><option value="">—</option>${[...new Set([...USES,i.use].filter(Boolean))].map(x=>`<option ${i.use===x?'selected':''}>${esc(x)}</option>`).join('')}</select></div></div>`; }
 // 全角・カンマ・単位は受け付け、1つの数字として読めないものは黙って直さず知らせる
 function readNum(fd, name, label, int){
   const v=String(fd.get(name)||'').normalize('NFKC').replace(/[\s,¥]|約|円|cm|ml/gi,''); if(!v) return '';
@@ -435,7 +433,7 @@ function readNum(fd, name, label, int){
 const NUM_LABEL={dia:'口径・直径',h:'高さ',cap:'容量',w:'幅',d:'奥行'};
 function readItemInfo(fd, base){ const o={...iInfo(base)};
   for(const k of ['dia','h','cap','w','d']){ const v=readNum(fd,'i_'+k,NUM_LABEL[k]); if(v==='') delete o[k]; else o[k]=v; }
-  for(const k of ['qty','ship','shape','use']){ const v=String(fd.get('i_'+k)||'').trim(); if(v) o[k]=v; else delete o[k]; }
+  for(const k of ['qty','shape','use']){ const v=String(fd.get('i_'+k)||'').trim(); if(v) o[k]=v; else delete o[k]; }
   return o; }
 const S_FIELDS=[['en','英語名','Florentine Turquoise'],['code','柄コード','W2714'],['material','素材','ボーンチャイナ'],['technique','技法','手描き'],['designer','デザイナー',''],['status','製造','現行品／製造終了'],['caution','注意','類似品に注意']];
 function seriesInfoFields(s){ const i=sInfo(s);
@@ -1105,7 +1103,7 @@ async function editItem(idq){
       <div class="field"><label>色${it.color_est?'（写真から推定）':''}</label><select name="color"><option value="">未設定</option>${COLORS.map(([c])=>`<option ${it.color===c?'selected':''}>${c}</option>`).join('')}</select></div>
       <div class="field"><label>メモ</label><input name="memo" value="${esc(it.memo)}" placeholder="共箱 など"></div>
     </div>
-    ${hasItemInfo()||hasRetail()?`<details class="opt" ${Object.keys(iInfo(it)).length||(it.retail_price!=null&&it.retail_price!=='')?'open':''}><summary>形・用途・寸法・発送・参考新品価格（任意）</summary><div class="opt-b">
+    ${hasItemInfo()||hasRetail()?`<details class="opt" ${Object.keys(iInfo(it)).length||(it.retail_price!=null&&it.retail_price!=='')?'open':''}><summary>形・用途・寸法・参考新品価格（任意）</summary><div class="opt-b">
       ${hasItemInfo()?itemInfoFields(it):''}
       ${hasRetail()?`<div class="sec">参考新品価格</div>
       <p class="opt-note">同じ型・同じ寸法の現行品を確認できた時だけ入れてください。</p>
