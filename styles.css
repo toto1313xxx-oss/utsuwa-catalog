@@ -721,3 +721,4 @@ main.hml{flex:1;min-height:0;max-width:none;width:100%;margin:0;padding:0;backgr
 .shp small{display:block;font-size:12px;color:var(--ink2)}.shp b{font-size:16px;color:var(--navy);margin-right:8px}.shp i{display:inline-block;font-style:normal;font-size:12px;color:var(--goldtx)}
 .shp p{margin:2px 0 0;font-size:14px;line-height:1.6;color:var(--ink)}
 @media(max-width:350px){.band .bar-title{visibility:hidden}}
+@media(max-width:350px){.hsw button{min-width:40px;padding:0 4px}}
