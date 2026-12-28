@@ -159,7 +159,7 @@ main{padding:16px}
 .ornament{width:60px;height:1px;background:var(--gold2);margin:16px auto 30px;position:relative}
 .ornament::after{content:"";position:absolute;left:50%;top:-3px;width:7px;height:7px;background:var(--bg);border:1px solid var(--gold2);transform:translateX(-50%) rotate(45deg)}
 
-#toast{position:fixed;left:50%;bottom:calc(24px + var(--safe-b));transform:translateX(-50%) translateY(20px);background:var(--ink);color:#F6F2EA;padding:10px 18px;border-radius:20px;font-size:13px;opacity:0;transition:.25s;pointer-events:none;z-index:50;max-width:90vw}
+#toast{position:fixed;left:50%;bottom:calc(24px + var(--safe-b));transform:translateX(-50%) translateY(20px);background:var(--ink);color:#F6F2EA;padding:10px 18px;border-radius:20px;font-size:13px;opacity:0;transition:.25s;pointer-events:none;z-index:50;width:max-content;max-width:90vw}
 #toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
 .loading{display:grid;place-items:center;min-height:60vh;color:var(--mute);font-family:var(--latin);letter-spacing:.3em}
 .empty-state{text-align:center;color:var(--mute);padding:50px 10px}
@@ -560,3 +560,7 @@ details.opt .field input,details.opt .field select,details.opt .field textarea{b
 .toc-name em.ps-ai.low{background:transparent;color:var(--mute);border:1px dashed var(--line)}
 .ps-row.ai{box-shadow:inset 3px 0 0 var(--gold)}
 .ps-ai-note{margin:10px 0 2px;padding:9px 12px;border-radius:10px;background:var(--ivory2,#f3eee2);color:var(--ink2);font-size:12.5px;display:flex;align-items:center;gap:8px}
+
+/* ---------- 未入力の案内（2026-12-28） ---------- */
+button.notice.miss{width:100%;display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:44px;text-align:left;font:inherit;font-size:13px;color:#7A5212;cursor:pointer}
+.notice.miss span{flex:none;color:var(--navy);font-weight:600;text-decoration:underline;text-underline-offset:3px}
