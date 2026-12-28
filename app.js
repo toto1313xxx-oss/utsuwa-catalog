@@ -307,7 +307,8 @@ function variantsOf(s){   // 手元の品目データから、色違い・レー
 }
 const MOUTH=/カップ|マグ|シュガー|タンブラー|ボウル|クリーマー|ポット|蓋物|ボンボニエール/;   // 器の口の径は「口径」と書く
 const isMouth=it=>MOUTH.test(it?.category||'');
-function sizeText(it){ const i=iInfo(it); const p=[]; if(i.dia) p.push(`${isMouth(it)?'口径':'直径'} 約${i.dia}cm`); if(i.w&&i.d) p.push(`幅 約${i.w}×奥行 約${i.d}cm`); if(i.h) p.push(`高さ 約${i.h}cm`); if(i.cap) p.push(`容量 約${i.cap}ml`); return p.join(' ／ '); }
+const hasSaucer=c=>/ソーサー|C&S/i.test(String(c||'').normalize('NFKC'));   // ソーサー付きの品だけ、ソーサーの直径を聞く
+function sizeText(it){ const i=iInfo(it); const p=[]; if(i.dia) p.push(`${isMouth(it)?'口径':'直径'} 約${i.dia}cm`); if(i.w&&i.d) p.push(`幅 約${i.w}×奥行 約${i.d}cm`); if(i.h) p.push(`高さ 約${i.h}cm`); if(i.cap) p.push(`容量 約${i.cap}ml`); if(i.saucer) p.push(`ソーサー直径 約${i.saucer}cm`); return p.join(' ／ '); }
 const synOf = it => { const u=iInfo(it).use||''; return (CAT_SYN[it.category]||[]).flatMap(x=>x!=='ティーカップ' ? [x] : u==='コーヒー用' ? ['コーヒーカップ'] : /兼用/.test(u) ? ['ティーカップ','コーヒーカップ'] : [x]); };   // コーヒー用のカップに「ティーカップ」と付けない
 function keywordsOf(it){
   const s=seriesById(it.series_id), b=brandById(s?.brand_id), si=sInfo(s), bi=bInfo(b);
@@ -420,7 +421,8 @@ function itemFacts(it){
 const U=(u,inp)=>`<div class="u" data-u="${u}">${inp}</div>`;   // 単位を欄の右端に表示
 function itemInfoFields(it){ const i=iInfo(it); const n=(k,ph)=>`<input name="i_${k}" inputmode="decimal" value="${esc(i[k]??'')}" placeholder="${ph}">`;
   return `<div class="sec">形・用途・寸法・数量</div>
-  <div class="three"><div class="field"><label>${isMouth(it)?'口径':'直径'}</label>${U('cm',n('dia',isMouth(it)?'':'27'))}</div><div class="field"><label>高さ</label>${U('cm',n('h',''))}</div><div class="field"><label>容量</label>${U('ml',n('cap',''))}</div></div>
+  <div class="three"><div class="field"><label id="dialab">${isMouth(it)?'口径':'直径'}</label>${U('cm',n('dia',isMouth(it)?'':'27'))}</div><div class="field"><label>高さ</label>${U('cm',n('h',''))}</div><div class="field"><label>容量</label>${U('ml',n('cap',''))}</div></div>
+  <div class="two" id="saucer" ${hasSaucer(it.category)||i.saucer?'':'hidden'}><div class="field"><label>ソーサーの直径</label>${U('cm',n('saucer','15'))}</div></div>
   <div class="three"><div class="field"><label>幅</label>${U('cm',n('w',''))}</div><div class="field"><label>奥行</label>${U('cm',n('d',''))}</div><div class="field"><label>数量</label><input name="i_qty" value="${esc(i.qty||'')}" placeholder="ペア"></div></div>
   <div class="two"><div class="field"><label>形の名前</label><input name="i_shape" value="${esc(i.shape||'')}" placeholder="リー"></div><div class="field"><label>用途</label><select name="i_use"><option value="">—</option>${[...new Set([...USES,i.use].filter(Boolean))].map(x=>`<option ${i.use===x?'selected':''}>${esc(x)}</option>`).join('')}</select></div></div>`; }
 // 全角・カンマ・単位は受け付け、1つの数字として読めないものは黙って直さず知らせる
@@ -428,7 +430,7 @@ function readNum(fd, name, label, int){
   const v=String(fd.get(name)||'').normalize('NFKC').replace(/[\s,¥]|約|円|cm|ml/gi,''); if(!v) return '';
   if(!(int?/^\d{1,9}$/:/^(\d+\.?\d*|\.\d+)$/).test(v)) throw Object.assign(new Error(`${label}は数字1つで入れてください（今の入力：${fd.get(name)}）`),{ field:name });
   return +v; }
-const NUM_LABEL={dia:'口径・直径',h:'高さ',cap:'容量',w:'幅',d:'奥行'};
+const NUM_LABEL={dia:'口径・直径',h:'高さ',cap:'容量',w:'幅',d:'奥行',saucer:'ソーサーの直径'};
 // 状態ランク（A・B・C）ごとの買値・売値。info.ranks に { A:{buy,sell}, … } で持つ。在庫金額・粗利・並べ替えは基本の買値・売値で数え、ランキングだけは状態Aで比べる
 const GRADES=['A','B','C'];
 const rankOf = (it,k) => { const r=iInfo(it).ranks?.[k]; return { buy:r?.buy??null, sell:r?.sell??null }; };
@@ -443,7 +445,7 @@ function rankCard(it){ const l=ranksOf(it); if(!l.length) return '';
 function readItemInfo(fd, base){ const o={...iInfo(base)};
   const rk={}; for(const k of GRADES){ const [buy,sell]=['buy','sell'].map(f=>{ const v=fd.get(`r_${k}_${f}`); return v==null||v===''?null:+v; }); if(buy!=null||sell!=null) rk[k]={ buy, sell }; }
   if(Object.keys(rk).length) o.ranks=rk; else delete o.ranks;
-  for(const k of ['dia','h','cap','w','d']){ const v=readNum(fd,'i_'+k,NUM_LABEL[k]); if(v==='') delete o[k]; else o[k]=v; }
+  for(const k of ['dia','h','cap','w','d','saucer']){ const v=readNum(fd,'i_'+k,NUM_LABEL[k]); if(v==='') delete o[k]; else o[k]=v; }
   for(const k of ['qty','shape','use']){ const v=String(fd.get('i_'+k)||'').trim(); if(v) o[k]=v; else delete o[k]; }
   return o; }
 const S_FIELDS=[['en','英語名','Florentine Turquoise'],['code','柄コード','W2714'],['material','素材','ボーンチャイナ'],['technique','技法','手描き'],['designer','デザイナー',''],['status','製造','現行品／製造終了'],['caution','注意','類似品に注意']];
@@ -1207,6 +1209,7 @@ async function loadHist(id){
 }
 
 /* ---------- edit item ---------- */
+const SHOTS=[['全体','器をまるごと'],['図柄','柄に近づいて'],['刻印','裏返して裏の印を']];   // 写真のガイド。この順に撮る
 async function editItem(idq){
   const [id, qs] = (idq||'').split('?');
   const dr = draft?.hash===location.hash ? draft : null; draft=null;   // シリーズを作って戻ってきた時の続き
@@ -1225,6 +1228,7 @@ async function editItem(idq){
   <main><form class="form" id="f" autocomplete="off">
     <div class="sec">写真</div>
     <div class="phgrid" id="phs"></div>
+    <ol class="shots" aria-label="撮る写真">${SHOTS.map(([t,h])=>`<li><b>${t}</b><small>${h}</small></li>`).join('')}</ol>
     <p class="hint">1枚目が一覧の表紙になります。×で外せます。</p>
     <div class="field"><label>シリーズ</label><select name="series_id"><option value="">未入力（分からない）</option>${seriesOpts}</select>
       <p class="hint">無いシリーズは <a href="#/edit/s/new" id="mkser" style="color:var(--gold)">新規シリーズを作成</a>（入力と写真は残ります）<br>分からない欄は空のまま保存できます。後から「要確認」で探せます。</p></div>
@@ -1259,7 +1263,7 @@ async function editItem(idq){
   const drawPh = () => {
     if(!form.isConnected) return;   // 送信中に画面を離れた
     document.getElementById('phs').innerHTML = it.photos.map((p,k)=>`<div class="pi" ${bgS(p)}><button type="button" data-rm="${k}" aria-label="写真を外す">×</button>${k===0?'<span class="lead">表紙</span>':''}</div>`).join('')
-      + `<button type="button" class="add" id="addcam">${ICON.cam}撮影</button><button type="button" class="add" id="addlib">${ICON.plus}選択</button>`;
+      + `<button type="button" class="add" id="addcam">${ICON.cam}<span>撮影${SHOTS[it.photos.length]?`<small>${it.photos.length+1} ${SHOTS[it.photos.length][0]}</small>`:''}</span></button><button type="button" class="add" id="addlib">${ICON.plus}選択</button>`;
     document.querySelectorAll('[data-rm]').forEach(b=>b.onclick=()=>{ it.photos.splice(+b.dataset.rm,1); drawPh(); });
     document.getElementById('addcam').onclick=()=>document.getElementById('cam').click();
     document.getElementById('addlib').onclick=()=>document.getElementById('lib').click();
@@ -1274,6 +1278,9 @@ async function editItem(idq){
   if(dr){ Object.assign(it, dr.it); drawPh();
     for(const [k,v] of Object.entries(dr.fields)) if(form.elements[k]) form.elements[k].value=v;
     if(dr.open) form.querySelectorAll('details').forEach(d=>d.open=true); }
+  const syncCat=()=>{ const c=form.elements.category.value, sc=form.querySelector('#saucer'); if(!sc) return;   // 品目に合わせて寸法の欄を替える。入力済みの直径は隠さない
+    sc.hidden=!hasSaucer(c) && !form.elements.i_saucer.value; form.querySelector('#dialab').textContent=isMouth({ category:c })?'口径':'直径'; };
+  form.elements.category.addEventListener('input',syncCat); syncCat();
   document.getElementById('mkser').onclick=e=>{ e.preventDefault(); if(up.busy()) return toast('写真を読み込み中です。少しお待ちください');
     draft={ hash:location.hash, base, it, fields:Object.fromEntries([...new FormData(form)].filter(([,v])=>typeof v==='string')), open:!!form.querySelector('details[open]') };
     guard=null; go('/edit/s/new'); };

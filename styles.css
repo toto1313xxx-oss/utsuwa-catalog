@@ -696,3 +696,11 @@ main.hml{flex:1;min-height:0;max-width:none;width:100%;margin:0;padding:0;backgr
 .rktable th,.rktable td{padding:8px 10px;text-align:right;white-space:nowrap;border-bottom:1px solid var(--line)}
 .rktable tr>:first-child{text-align:left}.rktable tbody tr:last-child>*{border-bottom:0}
 .rktable thead th{font-size:11px;font-weight:500;color:var(--mute);letter-spacing:.12em}
+
+/* 写真のガイド（全体・図柄・刻印） */
+.shots{list-style:none;counter-reset:sh;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:10px 0 0;padding:0}
+.shots li{counter-increment:sh;text-align:center;font-size:13px;color:var(--ink)}
+.shots b::before{content:counter(sh) " ";color:var(--gold)}
+.shots small,.phgrid .add small{display:block;font-size:11px;color:var(--ink2);line-height:1.4}
+.phgrid .add small{color:inherit}
+#saucer[hidden]{display:none}
