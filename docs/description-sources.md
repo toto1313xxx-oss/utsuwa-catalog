@@ -60,7 +60,7 @@
 - MS インドの華（説明文の事実）：https://www.meissen.com/net/483980-51115-1.html
 
 ## 出典なし（写真の観察のみ）
-WW ホワイトホールパウダールビー, WW プシュケ, WW ハンティングシーン, WW アメジスト, WW カッコー, WW フローラルタペストリー, WW バビロン, WW パリス, WW タフェッタフラワー, WW オスタリー, WW プレーリーフラワーズ, WW ハンティングドン, WW スイートプラム, WW マデリン, WW ハーモニー, WW パルナシアン, WW ミレニアムシリーズ, WW オーガスタス, WW ブルーサイアム, WW パウダーブルー フルーツ文, WW 旧パルナシアン, WW ハミングバード, WW ルネッサンスブルー, WW シトロン, WW ダイナスティ, WW フルーツシンフォニー, WW チャイニーズティーカップ, WW オリエンタルピオニー, OK 色蒔き, OK ピンクローズ, OK バイオレット すみれ, OK クイーンローズ, OK 金蝕バラ, OK スイートメモリー, OK 金彩墨絵椿, OK 木苺, OK 瑠璃金融稲穂, OK クレマチス, OK ブルーローズ, OK 野鳥, OK うまくゆく, TF ペーパーカップ, TF プラチナブルーバンド, TF ノーツ, TF ピギーバンク, TF エルサペレッティ, TF キッズレース, RC ミッドナイトサマードリーム, RC クリスマスジョイ, RC ブルーフラワー, HE ザクセンフラワーグリーンスケール, HE ファンタジー, HE シノワズリ, HE 清の花籠, HE トゥッピーニの角笛, HE フルーツアンドフラワー, HE プティットローズ, HE 南京ブーケ, HE アピシウスのハーブ, HE フルーツエスキース, HE 猫箸置き, HE バコニーの春, HE 干支, MS シノワズリ, MS コスモポリタンゴールド, MS リッチドラゴン, MS スキャタードフラワー, MS 花虫蝶文 5つ花ブーケ
+WW ホワイトホールパウダールビー, WW プシュケ, WW アメジスト, WW カッコー, WW フローラルタペストリー, WW バビロン, WW パリス, WW タフェッタフラワー, WW オスタリー, WW プレーリーフラワーズ, WW ハンティングドン, WW スイートプラム, WW ハーモニー, WW パルナシアン, WW ミレニアムシリーズ, WW オーガスタス, WW ブルーサイアム, WW パウダーブルー フルーツ文, WW 旧パルナシアン, WW ルネッサンスブルー, WW シトロン, WW ダイナスティ, WW フルーツシンフォニー, WW チャイニーズティーカップ, WW オリエンタルピオニー, OK 色蒔き, OK ピンクローズ, OK バイオレット すみれ, OK クイーンローズ, OK 金蝕バラ, OK スイートメモリー, OK 金彩墨絵椿, OK 木苺, OK 瑠璃金融稲穂, OK クレマチス, OK ブルーローズ, OK 野鳥, TF ペーパーカップ, TF プラチナブルーバンド, TF ノーツ, TF ピギーバンク, TF エルサペレッティ, RC ミッドナイトサマードリーム, RC クリスマスジョイ, RC ブルーフラワー, HE ザクセンフラワーグリーンスケール, HE ファンタジー, HE シノワズリ, HE 清の花籠, HE トゥッピーニの角笛, HE フルーツアンドフラワー, HE プティットローズ, HE 南京ブーケ, HE アピシウスのハーブ, HE フルーツエスキース, HE 猫箸置き, HE バコニーの春, HE 干支, MS シノワズリ, MS リッチドラゴン, MS スキャタードフラワー, MS 花虫蝶文 5つ花ブーケ
 
 ## 追加（2026-12-26・本番DBに直接追加）
 - アラビア（フィンランド）：https://en.wikipedia.org/wiki/Arabia_(brand) / https://snl.no/Arabia_-_selskap / https://www.finnishdesignshop.com/en-ax/manufacturer/arabia / https://www.1stdibs.com/furniture/dining-entertaining/ceramics/ulla-procope-arabia-rosmarin-tea-service-4-teapot-1960s/id-f_46157702 / https://www.astialiisa.com/product/816/arabia-anemone-coffee-cup-015l-vintage
@@ -85,3 +85,15 @@ WW ホワイトホールパウダールビー, WW プシュケ, WW ハンティ�
 - ヘレンド：口径約8.8cm・高さ約5.5cm＝ティーカップ https://herend.jp/SHOP/vrh_00724000.html ／ 口径約7cm・高さ約6.5cm＝コーヒーカップ https://herend.jp/SHOP/vrh_00707000.html （写真は確認できず、寸法の比率で判断。高島屋は同寸法を兼用として販売）
 - マイセン：波形の縁のカップ（型番00582 ノイアー・アウスシュニット）＝兼用 https://shop.meissen-jp.com/shopdetail/000000000199/
 - 大倉陶園（ノリタケ公式）：モーニング碗皿 https://tableware.noritake.co.jp/c/series_okura/s_OAC_Lacquer/series_okura_025/4975946982108 ／ ティー・コーヒー碗皿 https://tableware.noritake.co.jp/c/series_okura/s_OAC_Lacquer/series_okura_025/4975946982085 ／ 金蝕バラ コーヒー碗皿 https://tableware.noritake.co.jp/c/series_okura/s_OAC_Blast/series_okura_019/4975946185479
+
+## 追加（2026-12-29・本番DBに直接追加）
+ページの本文を開き、店の写真と見比べて確かめたものだけ。販売店1件だけのものは「販売店の記載」と書く。
+- WW マデリン（en・status、販売店の記載）：https://www.chairish.com/product/31747721/wedgwood-madeline-teacup-and-saucer-circa-1997-2010
+- WW ハミングバード（en・code・material・status、販売店の記載）：https://www.chairish.com/product/21971782/wedgwood-humming-birds-porcelain-plate-fine-bone-china-england
+- WW ハンティングシーン（en、販売店の記載。このページの品は別注の組み合わせなので、素材・年代は使わない）：https://www.chairish.com/product/17522483/1990s-wedgwood-hunting-scenes-teacup-and-saucer
+- TF キッズレース（en・material、競売会社の記載）：https://www.ebth.com/items/13566336-tiffany-co-race-cars-and-seashore-porcelain-child-s-dinnerware
+- MS コスモポリタンゴールド（en・material、公式）：https://www.meissen.com/net/99a114-37633-1.html ／ ソーサーの文様 Royal Palace（designer・年・由来、公式。写真で一致を確認）：https://www.meissen.com/net/79a473-37633-1.html
+- OK 岡染ボタン（technique・説明文の事実、公式）：https://www.okuratouen.co.jp/technique/okazome/
+- MS 柿右衛門様式（説明文の事実、V&A博物館）：https://collections.vam.ac.uk/item/O277559/
+- OK うまくゆく（名前と「縁起の良い商品」、公式の直営店）：https://www.rakuten.co.jp/okuratouen/
+- 使わなかったもの：WW カッコー＝公式の現行品 Cuckoo は地紋のある別の絵柄で、店の品とは違う
