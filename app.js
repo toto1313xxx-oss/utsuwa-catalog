@@ -668,7 +668,7 @@ const signed = n => (n>0?'＋':n<0?'−':'')+Math.abs(n);
 const itemById = id => state.items.find(i=>i.id===id);
 let hMap=new Map(); const hItem = id => hMap.get(id);   // ホームの一覧用。描くたびに作り直す
 const home={ sel:'down', open:false, days:30, dead:60, raw:null, log:null, pr:undefined, prErr:'', err:'', top:0 };   // log：まとめた後の記録（新しい順）
-const RANKS=[['down','減った'],['up','増えた'],['most','在庫数'],['price','売値'],['mg','粗利']], isRank = k => RANKS.some(r=>r[0]===k);
+const RANKS=[['down','販売数'],['up','入荷数'],['most','在庫数'],['price','売値'],['mg','粗利率']], isRank = k => RANKS.some(r=>r[0]===k);
 const DEADS=[60,90,180];
 const VALS=[['val','ブランド別'],['vali','金額の大きい品']], isVal = k => k==='val'||k==='vali';
 // 在庫金額：買値・売値・在庫がそろった品だけで計算する。skip は数えられない品の数
@@ -677,8 +677,15 @@ function valueOf(list){
   for(const i of list){ if(i.stock==null||((i.buy==null||i.sell==null)&&i.stock>0)){ o.skip++; continue; } o.n+=i.stock; o.buy+=(i.buy||0)*i.stock; o.sell+=(i.sell||0)*i.stock; }
   return { ...o, mg:o.sell-o.buy, rate:o.sell ? Math.round((o.sell-o.buy)/o.sell*100) : null };
 }
-// 1か月に減った数（足した分は差し引かない）と、補充の候補：2つ以上減り、残りがその数以下
+// 販売数＝減った数の合計（足した分は差し引かない）と、補充の候補：2つ以上減り、残りがその数以下
 function outOf(log, days=30){ const from=+agoDays(days-1), m=new Map(); for(const l of log) if(l.t>=from && l.delta<0) m.set(l.item_id,(m.get(l.item_id)||0)-l.delta); return m; }
+// 入荷数＝増えた数の合計。期間内に新しく登録した品は、登録した時の在庫も入荷に数える
+function inOf(log, days=30){
+  const from=+agoDays(days-1), m=new Map(), first=new Map(), add=(id,n)=>{ if(n>0) m.set(id,(m.get(id)||0)+n); };
+  for(const l of log) if(l.t>=from){ add(l.item_id,l.delta); first.set(l.item_id,l); }   // 新しい順なので、最後に残るのが一番古い記録
+  for(const i of state.items) if(i.created_at && +new Date(i.created_at)>=from){ const l=first.get(i.id); add(i.id, l ? (l.after??0)-l.delta : i.stock||0); }
+  return m;
+}
 const lowItems = () => [...outOf(home.log||[])].map(([id,out])=>({ it:hItem(id), out })).filter(x=>x.it && x.it.stock!=null && x.out>=2 && x.it.stock<=x.out).sort((a,b)=>a.it.stock/a.out-b.it.stock/b.out||b.out-a.out||String(a.it.code).localeCompare(b.it.code));
 const man = n => n>=10000 ? `${Math.round(n/10000).toLocaleString('ja-JP')}万` : n.toLocaleString('ja-JP');
 const bySeries = (a,b) => jaSort(seriesById(a.series_id)?.name||'',seriesById(b.series_id)?.name||'')||(a.sort||0)-(b.sort||0);
@@ -815,9 +822,9 @@ function homeList(){
   // ここから在庫の記録を使う
   const rank=isRank(k), titles={ mov:'動いた品', dead:'デッド在庫', low:'補充の候補' }, tab=rank?tabs('sel',RANKS,k):k==='dead'?tabs('dead',DEADS.map(d=>[d,`${d}日`]),home.dead):'';
   const place=list=>{ let no=0, prev; return list.map((x,j)=>{ if(x.n!==prev){ no=j+1; prev=x.n; } return { ...x, no }; }); };   // 同じ数は同じ順位
-  if(k==='mg'){   // 1点売れた時の粗利。率は売値に対する割合
-    const l=place(I.filter(i=>margin(i)!=null).map(it=>({ it, n:margin(it) })).sort((a,b)=>b.n-a.n||b.n/(b.it.sell||1)-a.n/(a.it.sell||1)||String(a.it.code).localeCompare(b.it.code)).slice(0,50));
-    return hHead('ランキング','1点の粗利・上位50',tab)+l.map(({it,n,no})=>hRow(it,{ no, v:yen(n), sm:1, w:`${it.sell?Math.round(n/it.sell*100)+'%':'—'}・在庫 ${it.stock??'未'}` })).join('');
+  if(k==='mg'){   // 粗利率＝粗利÷売値。小数1桁まで同じなら同じ順位で、粗利の大きい方を先に出す
+    const l=place(I.filter(i=>margin(i)!=null && i.sell>0).map(it=>({ it, n:Math.round(margin(it)/it.sell*1000)/10 })).sort((a,b)=>b.n-a.n||margin(b.it)-margin(a.it)||String(a.it.code).localeCompare(b.it.code)).slice(0,50));
+    return hHead('ランキング','上位50品目',tab)+l.map(({it,n,no})=>hRow(it,{ no, v:`${n.toFixed(1)}%`, sm:1, w:`粗利 ${yen(margin(it))}・在庫 ${it.stock??'未'}` })).join('');
   }
   if(k==='most'||k==='price'){ const f=k==='most'?'stock':'sell'; const l=place(I.filter(i=>i[f]>0).map(it=>({ it, n:it[f] })).sort((a,b)=>b.n-a.n||String(a.it.code).localeCompare(b.it.code)).slice(0,50)); return hHead('ランキング','上位50品目',tab)+l.map(({it,n,no})=>hRow(it,{ no, v:k==='price'?yen(n):n, sm:k==='price', w:k==='price'?`在庫 ${it.stock??'未'}`:`売 ${yen(it.sell)}` })).join(''); }
   const head=(n,extra='')=>hHead(rank?'ランキング':titles[k],n,tab+extra);
@@ -828,12 +835,12 @@ function homeList(){
     return head(`${l.length}品目`)+SAMPLE+(l.length?`<p class="hsum2">動いていない在庫の合計（買値） <b class="num">${yen(sum)}</b></p>`+l.map(({it,n})=>hRow(it,{ v:n>LOG_DAYS?`${LOG_DAYS}日以上`:`${n}日`, sm:1, w:`動きなし${it.buy==null?'':`・${yen(it.buy)}×${it.stock}`}` })).join('')
       : hNote(`${home.dead}日以上、在庫が動いていない品はありません。${from>new Date()?`<br>在庫の記録は${md(LOG_FROM)}に始まったので、出始めるのは${from.getFullYear()}年${md(from)}ごろです。`:''}`));
   }
-  if(k==='low'){ const l=lowItems(); return head(`${l.length}品目`)+SAMPLE+hNote('この30日で2つ以上減り、残りがその数以下の品です')+(l.length?l.map(({it,out})=>hRow(it,{ v:`残り ${it.stock}`, sm:1, w:`30日で ${out} 減` })).join(''):hNote('今はありません。在庫の記録がたまると出てきます')); }
+  if(k==='low'){ const l=lowItems(); return head(`${l.length}品目`)+SAMPLE+hNote('この30日で2点以上売れ、残りが販売数以下の品です')+(l.length?l.map(({it,out})=>hRow(it,{ v:`残り ${it.stock}`, sm:1, w:`30日の販売 ${out}` })).join(''):hNote('今はありません。在庫の記録がたまると出てきます')); }
   if(k==='mov'){ const l=home.log.filter(x=>x.t>=+agoDays(29)).map(x=>({ ...x, it:hItem(x.item_id) })).filter(x=>x.it); return head('この30日')+SAMPLE+(l.length?l.map(x=>hRow(x.it,{ v:signed(x.delta), w:`${x.after==null?'':`残り ${x.after}・`}${whenLabel(x.at)}` })).join(''):hNote('この30日、在庫の増減はありません')); }
-  const net=new Map(); for(const x of home.log) if(x.t>=+agoDays(home.days-1)) net.set(x.item_id,(net.get(x.item_id)||0)+x.delta);
-  const l=place([...net].map(([id,n])=>({ it:hItem(id), n })).filter(x=>x.it && (k==='down'?x.n<0:x.n>0)).sort((a,b)=>Math.abs(b.n)-Math.abs(a.n)||String(a.it.code).localeCompare(b.it.code)).slice(0,50));
+  const flow=(k==='down'?outOf:inOf)(home.log,home.days);
+  const l=place([...flow].map(([id,n])=>({ it:hItem(id), n })).filter(x=>x.it).sort((a,b)=>b.n-a.n||String(a.it.code).localeCompare(b.it.code)).slice(0,50));
   const sw=`<span class="hsw">${[7,30].map(d=>`<button type="button" data-days="${d}" aria-pressed="${d===home.days}">${d}日</button>`).join('')}</span>`;
-  return `<div class="hhd"><h1>ランキング</h1>${sw}</div>${tab}`+SAMPLE+(l.length?l.map(({it,n,no})=>hRow(it,{ no, v:signed(n), w:`残り ${it.stock??'未'}` })).join(''):hNote(`この${home.days}日間に${k==='down'?'減った':'増えた'}品はありません`));
+  return `<div class="hhd"><h1>ランキング</h1>${sw}</div>${tab}`+SAMPLE+(l.length?l.map(({it,n,no})=>hRow(it,{ no, v:n, w:`残り ${it.stock??'未'}` })).join(''):hNote(`この${home.days}日間に${k==='down'?'売れた':'入荷した'}品はありません`));
 }
 let homeSeq=0;
 async function loadHomeLog(top=0){   // 在庫の記録は一覧と別に読む（遅くても検索やブランドはすぐ使える）
@@ -1166,7 +1173,7 @@ function drawMng(it, A){
   const el=document.getElementById('mng'); if(!el) return;
   const q=it.stock, mul=v=>v==null||q==null ? '—' : yen(v*q), mg=margin(it), S=A&&settle(A), last=S?.[0], n=last&&dayDiff(last.at), out=S&&(outOf(S).get(it.id)||0);
   const c=(t,v,s='')=>`<div><dt>${t}</dt><dd>${v}${s?`<small>${s}</small>`:''}</dd></div>`;
-  el.innerHTML=c('在庫の買値合計',mul(it.buy))+c('売れた時の粗利',mul(mg))+c('最後に動いた日',!A?'…':last?md(new Date(last.at)):'記録なし',!last?'':n?`${n}日前`:'今日')+c('30日で減った数',!A?'…':String(out));
+  el.innerHTML=c('在庫の買値合計',mul(it.buy))+c('売れた時の粗利',mul(mg))+c('最後に動いた日',!A?'…':last?md(new Date(last.at)):'記録なし',!last?'':n?`${n}日前`:'今日')+c('30日の販売数',!A?'…':String(out));
 }
 async function loadPrices(id){
   const w=document.getElementById('phw'), el=document.getElementById('phist'); if(!w) return;
