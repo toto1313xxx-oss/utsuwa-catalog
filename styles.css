@@ -454,11 +454,6 @@ main{padding-bottom:calc(88px + var(--safe-b))}  /* 最後の行が右下のボ�
 .btn:disabled{opacity:.45;cursor:not-allowed}
 .lst-help{margin:8px 0 0;font-size:12px;color:var(--mute)}
 .retail{margin-top:12px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:10px 14px}
-.retail .rt-l{flex:1;min-width:180px;display:flex;flex-direction:column;gap:2px}
-.retail i{font-style:normal;font-size:11.5px;color:var(--mute);letter-spacing:.1em}
-.retail b{font-family:var(--latin);font-size:20px;color:var(--ink)}
-.retail small{font-size:11.5px;color:var(--mute);line-height:1.6}
-.retail small a{color:var(--goldtx)}
 .retail .rt-q{flex:none;display:inline-flex;align-items:center;height:36px;padding:0 14px;border-radius:18px;border:1px solid var(--navy);color:var(--navy);font-size:12.5px;text-decoration:none}
 .lst-btns .btn{min-width:150px;padding:0 12px;letter-spacing:.04em;font-size:14px;white-space:nowrap}   /* 2つ並ばない幅では縦に並べる */
 /* ---- 追記：データ表・状態チェック・相場リンク ---- */
@@ -508,7 +503,6 @@ main{padding-bottom:calc(88px + var(--safe-b))}  /* 最後の行が右下のボ�
 .about-h{font-family:var(--serif);font-size:13px;letter-spacing:.24em;color:var(--ink2);font-weight:600;margin:28px 6px 0;display:flex;align-items:center;gap:10px}
 .about-h::after{content:"";flex:1;height:1px;background:var(--line)}
 .about-h+.desc{margin-top:10px}
-.retail .rt-lab{font-size:11.5px;color:var(--mute)}
 details.opt{border:1px solid var(--line);border-radius:14px;background:var(--paper);padding:0 14px}
 details.opt[open]{padding-bottom:14px}
 details.opt>summary{list-style:none;cursor:pointer;min-height:48px;display:flex;align-items:center;justify-content:space-between;font-size:13px;color:var(--ink2);letter-spacing:.06em}
@@ -594,15 +588,15 @@ button.notice.miss{width:100%;display:flex;justify-content:space-between;align-i
 .hmf .key>span{font-size:11px}
 .hmf .key svg{width:19px;height:19px;stroke:#80622F;fill:none;stroke-width:1.5}
 .hmk{flex:none;max-height:52vh;overflow-y:auto;scrollbar-width:none;background:#E9E2D3;border-top:1px solid #D3C8B1;padding:11px 12px calc(12px + var(--safe-b));display:flex;flex-direction:column;gap:12px}
-.kg{display:grid;gap:8px 7px}.st{grid-template-columns:repeat(4,minmax(0,1fr))}.br{grid-template-columns:repeat(var(--c,6),minmax(0,1fr))}
+.kg{display:grid;gap:8px 7px}.st{grid-template-columns:repeat(4,minmax(0,1fr))}.br{grid-template-columns:repeat(4,minmax(0,1fr))}
 .kg .key{height:42px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;text-align:center}
 .st .key>span{font-size:12px}
 .st .key b{font-size:14px;line-height:1.1;font-weight:500;color:#80622F}
 .st .key b.warn{color:#A8321F}.st .key b.nil{color:#6F7284}
-.br .key{height:42px}.br .key>span{font-family:var(--serif);font-size:12px;font-weight:600;color:var(--navy)}
+.br .key{height:46px}.br .key>span{font-family:var(--serif);font-size:12px;font-weight:600;color:var(--navy)}
 /* ブランド：染付の淡い藍 */
-.br .key{background:#DDE4F0;box-shadow:inset 0 0 0 .5px rgba(40,60,110,.25),inset 0 1px 0 #F2F5FA,0 2px 0 #9FACC6,0 4px 7px rgba(40,50,80,.2)}
-.br .key:active{box-shadow:inset 0 0 0 .5px rgba(40,60,110,.3),inset 0 1px 3px rgba(40,50,80,.3)}
+.br .key,.kb{background:#DDE4F0;box-shadow:inset 0 0 0 .5px rgba(40,60,110,.25),inset 0 1px 0 #F2F5FA,0 2px 0 #9FACC6,0 4px 7px rgba(40,50,80,.2)}
+.br .key:active,.kb:active{box-shadow:inset 0 0 0 .5px rgba(40,60,110,.3),inset 0 1px 3px rgba(40,50,80,.3)}
 .kg .key[aria-pressed=true]{transform:translateY(2px);background:var(--navy);box-shadow:inset 0 2px 5px rgba(0,0,0,.55),0 .5px 0 #fff}
 .kg .key[aria-pressed=true]>span{color:#F4E6C8}.kg .key[aria-pressed=true] b{color:var(--gold2)}
 @media(prefers-reduced-motion:reduce){.key{transition:none}}
@@ -643,7 +637,7 @@ main.hml{flex:1;min-height:0;max-width:none;width:100%;margin:0;padding:0;backgr
 @media(max-width:359px){.hcol,.hrow.tb{grid-template-columns:36px minmax(0,1fr) 52px 54px 24px;column-gap:6px}.hcol,.hrow{padding:0 10px}.hrow .ph{width:36px;height:36px}.hrow .bu,.hrow .se{font-size:12px}.kg{gap:7px 5px}.hmk{padding-left:8px;padding-right:8px}.st .key>span,.br .key>span{font-size:10.5px}.hmh{padding-left:10px;padding-right:10px}.hmf .key{width:46px}}
 @media(max-height:620px){.hmt{height:36px}.hmt button{height:36px}.hmt .fude{height:23px}.kg .key{height:40px}}
 @media(max-height:480px){.hmt{display:none}.hmh{padding-top:8px;padding-bottom:9px}}
-@media(min-width:700px){.st{grid-template-columns:repeat(12,minmax(0,1fr))}.br{grid-template-columns:repeat(12,minmax(0,1fr))}.hcol,.hrow.tb{grid-template-columns:42px minmax(0,1fr) 90px 90px 50px}}
+@media(min-width:700px){.st{grid-template-columns:repeat(6,minmax(0,1fr))}.br{grid-template-columns:repeat(7,minmax(0,1fr))}.hcol,.hrow.tb{grid-template-columns:42px minmax(0,1fr) 90px 90px 50px}}
 
 .hrow .num.lg{font-size:11.5px;letter-spacing:-.02em}.hrow .num.xl{font-size:10px;letter-spacing:-.03em}
 @media(max-width:359px){.hrow .num.lg{font-size:10.5px}.hrow .num.xl{font-size:9px}}
@@ -677,3 +671,16 @@ main.hml{flex:1;min-height:0;max-width:none;width:100%;margin:0;padding:0;backgr
 .hbr .lg{font-size:12px;letter-spacing:-.02em}
 @media(max-width:359px){.hbr .lg{font-size:11px;letter-spacing:-.04em}}
 @media(max-height:620px){.hmk{padding-top:8px;padding-bottom:calc(9px + var(--safe-b));gap:9px}.kg{gap:6px 5px}}
+
+/* ブランド：普段は1つのキー。押すと、キーのすぐ上に開く */
+.hmd{position:relative;flex:none;z-index:6}
+.hmz{position:absolute;inset:0;z-index:5;background:rgba(18,26,49,.38)}
+.hmp{position:absolute;left:0;right:0;bottom:100%;max-height:calc(100dvh - 330px);min-height:0;overflow-y:auto;padding:13px 12px 14px;background:#E9E2D3;border-top:1px solid #D3C8B1;border-radius:12px 12px 0 0;box-shadow:0 -8px 20px rgba(18,26,49,.22)}
+.hmz[hidden],.hmp[hidden]{display:none}
+.br .key b{font-size:12px;line-height:1.1;font-weight:500;color:#4D5F86}
+.kb>span::after{content:"";display:inline-block;width:5px;height:5px;margin-left:5px;border:solid currentColor;border-width:1.5px 1.5px 0 0;transform:translateY(1px) rotate(-45deg)}
+.kb[aria-expanded=true]>span::after{transform:translateY(-2px) rotate(135deg)}
+.st .kb b{width:max-content;white-space:nowrap;font-size:12px;color:#3D4E77}
+.hm.find .hmd,.hm.find .hmz{display:none}
+@media(max-width:359px){.hmp{padding:10px 8px 11px}.st .kb b{font-size:10.5px}}
+@media(max-height:620px){.hmp{max-height:calc(100dvh - 200px)}}
