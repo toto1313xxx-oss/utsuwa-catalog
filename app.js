@@ -16,6 +16,9 @@ const ICON = {
   camsearch:'<svg viewBox="0 0 24 24"><path d="M3 8h3l2-3h5l2 3h3v4"/><path d="M3 8v11h9"/><circle cx="10" cy="13" r="3"/><circle cx="17.5" cy="17.5" r="3"/><path d="M20 20l2 2"/></svg>',
   toc:'<svg viewBox="0 0 24 24"><path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h11M9 8h6"/></svg>',
   sort:'<svg viewBox="0 0 24 24"><path d="M7 4v16M3 16l4 4 4-4M17 20V4M13 8l4-4 4 4"/></svg>',
+  home:'<svg viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v9h-5.5v-6h-5v6H4z"/></svg>',
+  shelf:'<svg viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="1"/><rect x="13" y="4" width="7" height="7" rx="1"/><rect x="4" y="13" width="7" height="7" rx="1"/><rect x="13" y="13" width="7" height="7" rx="1"/></svg>',
+  next:'<svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>',
   menu:'<svg viewBox="0 0 24 24"><path d="M5 7h14M5 12h14M5 17h14"/></svg>',
 };
 // 開いているシート・目次などを閉じる（端末の「戻る」で画面だけ変わって残るのを防ぐ）
@@ -69,7 +72,7 @@ const thIO = new IntersectionObserver(es=>es.forEach(async e=>{ if(!e.isIntersec
 new MutationObserver(ms=>{ for(const m of ms) for(const n of m.addedNodes) if(n.nodeType===1){ if(n.dataset.th) thIO.observe(n); n.querySelectorAll('[data-th]').forEach(x=>thIO.observe(x)); } }).observe(document.body,{ childList:true, subtree:true });
 
 /* ---------- data layer ---------- */
-const state = { brands:[], series:[], items:[], brand:null, q:'', cat:'', onlyStock:false, onlyCheck:false, onlyDup:false, onlyMiss:false, dups:new Set(), sort:'kana', kind:'', color:'', loaded:false };
+const state = { brands:[], series:[], items:[], brand:null, q:'', cat:'', onlyStock:false, onlyZero:false, onlyCheck:false, onlyDup:false, onlyMiss:false, onlyNoPhoto:false, dups:new Set(), sort:'kana', kind:'', color:'', loaded:false };
 let api;
 
 function mockApi(){
@@ -81,11 +84,12 @@ function mockApi(){
     async logout(){},
     async load(){
       if(!db){ try{ db=JSON.parse(localStorage.getItem(key)); }catch(e){} }
-      if(!db){ db = await (await fetch('mock.json')).json(); db.log=[]; }
+      if(!db){ db = await (await fetch('mock.json')).json(); db.log=(db.log||[]).map(({ago,...l})=>({ ...l, created_at:new Date(Date.now()-ago*6e4).toISOString() })); }   // 見本の記録は「何分前」で持つ
       return structuredClone(db);
     },
     _save(){ try{ localStorage.setItem(key, JSON.stringify(db)); }catch(e){} },
     async adjust(id, d){ const it=db.items.find(i=>i.id===id); it.stock=Math.max(0,(it.stock||0)+d); db.log.unshift({item_id:id,delta:d,stock_after:it.stock,created_at:new Date().toISOString()}); this._save(); return it.stock; },
+    async recent(since){ return db.log.filter(l=>l.created_at>=since).map(l=>({...l})); },
     async log(id){ return db.log.filter(l=>l.item_id===id).slice(0,30); },
     async saveItem(it){ const x=db.items.find(i=>i.id===it.id); if(x) Object.assign(x, it); else db.items.push(it); this._save(); return it; },
     async setStock(){},
@@ -120,6 +124,7 @@ async function supaApi(){
       return { brands, series, items };
     },
     async adjust(id,d){ return chk(await sb.rpc('adjust_stock',{ p_item:id, p_delta:d })); },
+    async recent(since){ const out=[]; for(;;){ const r=chk(await sb.from('stock_log').select('id,item_id,delta,stock_after,created_at').gte('created_at',since).order('created_at',{ascending:false}).order('id',{ascending:false}).range(out.length,out.length+999)); out.push(...r); if(r.length<1000) return out; } },
     async log(id){ return chk(await sb.from('stock_log').select('*').eq('item_id',id).order('created_at',{ascending:false}).limit(30)); },
     async saveItem(it, base){
       const mk = it => { const row = { code:it.code, series_id:it.series_id, category:it.category, spec:it.spec, buy:it.buy, sell:it.sell, photos:it.photos, memo:it.memo, needs_check:it.needs_check, color:it.color||'', color_est:!!it.color_est, sort:it.sort ?? 0 };
@@ -243,21 +248,24 @@ window.addEventListener('hashchange', async ()=>{
   if(ok){ guard=null; history.back(); }
 });
 function route(){ const p = location.hash.replace(/^#\/?/,'').split('/'); return p; }
-const depthOf = h => /^#\/?edit\//.test(h) ? 3 : /^#\/?i\//.test(h) ? 2 : /^#\/?s\//.test(h) ? 1 : 0;
+const depthOf = h => /^#\/?edit\//.test(h) ? 4 : /^#\/?i\//.test(h) ? 3 : /^#\/?s\//.test(h) ? 2 : /^#\/?c(\/|$)/.test(h) ? 1 : 0;
 const keyOf = h => depthOf(h) ? h : '#/';
-const scrollPos = new Map(); let shown=null;   // 画面ごとの表示位置。奥の画面から戻った時だけ元の位置に戻す
+const scrollPos = new Map(); let shown=null, viaHome='';   // 画面ごとの表示位置。奥の画面から戻った時だけ元の位置に戻す
 
 function render(){
   if(!state.loaded) return;
   const [a,b,c] = route(), key=keyOf(location.hash), y=window.scrollY;
   if(shown!==null) scrollPos.set(shown, y);
   const back = shown===key || (shown!==null && depthOf(key)<depthOf(shown));
+  if(a==='i'){ if(shown==='#/') viaHome=b; } else if(a!=='edit') viaHome='';   // ホームから開いた品目は、ホームへ戻す
+  if(key==='#/' && shown==='#/c') state.q='';
   shown=key; guard=null; if(a!=='edit') draft=null;
   if(a==='s' && b) viewSeries(b);
   else if(a==='i' && b) viewItem(b);
   else if(a==='edit' && b==='i') editItem(c);
   else if(a==='edit' && b==='s') editSeries(c);
-  else viewCatalog();
+  else if(a==='c') viewCatalog();
+  else viewHome();
   const to = back ? (scrollPos.get(key)||0) : 0;
   window.scrollTo(0, to); bandCompact(); window.scrollTo(0, to);   // 見出しの縮小で高さが変わるので、縮めてから合わせ直す
 }
@@ -473,7 +481,12 @@ const inBrand = s => state.brand===0 || s.brand_id===state.brand;
 function itemHay(it){ const s=seriesById(it.series_id), b=brandById(s?.brand_id), si=sInfo(s); return norm([s?.name,b?.name,bInfo(b).en,si.en,si.code,s?.description,it.category,it.spec,it.code,it.memo,it.color,iInfo(it).shape,iInfo(it).use,it.buy,it.sell].join(' ')); }
 // 見分け：シリーズ・品目・仕様・色・メモがすべて同じ品目（文字だけでは区別できない）
 function dupIds(items){ const g=new Map(); for(const i of items){ const k=JSON.stringify([i.series_id,i.category,i.spec,i.color,i.memo]); g.has(k)?g.get(k).push(i.id):g.set(k,[i.id]); } return new Set([...g.values()].filter(v=>v.length>1).flat()); }
+const FLAGS=['onlyStock','onlyZero','onlyCheck','onlyMiss','onlyNoPhoto','onlyDup'];
+const anyFlag = () => FLAGS.some(k=>state[k]);
+const clearFilters = () => { Object.assign(state,{ cat:'', color:'', kind:'' }); FLAGS.forEach(k=>state[k]=false); };
 function matches(it){
+  if(state.onlyZero && it.stock!==0) return false;
+  if(state.onlyNoPhoto && it.photos?.length) return false;
   if(state.onlyDup && !state.dups.has(it.id)) return false;
   if(state.cat && it.category!==state.cat) return false;
   if(state.onlyStock && !(it.stock>0)) return false;
@@ -494,30 +507,29 @@ function viewCatalog(){
   <header class="bar band">
     <div class="bar-row">
       <div class="brandmark"><svg class="fude" role="img" aria-label="伏見堂"><use href="#fushimido"/></svg><small>器カタログ　買値・売値・在庫</small></div>
-      <button class="iconbtn" id="add" aria-label="追加">${ICON.plus}</button>
       <button class="iconbtn" id="toc" aria-label="目次">${ICON.toc}</button>
       <button class="iconbtn" id="menu" aria-label="メニュー">${ICON.menu}</button>
     </div>
     ${state.brands.length>1 ? `<div class="tabs"><button class="tab ${state.brand===0?'on':''}" data-brand="0">すべて</button>${state.brands.map(b=>`<button class="tab ${b.id===state.brand?'on':''}" data-brand="${b.id}">${esc(b.name)}</button>`).join('')}</div>` : ''}
   </header>
   <div class="filters">
-    <div class="search">${ICON.search}<input id="q" type="search" enterkeyhint="search" placeholder="名前・サイズ・番号・金額で検索" value="${esc(state.q)}" autocomplete="off"><button class="clear" id="qc" aria-label="検索をクリア" ${state.q?'':'hidden'}>×</button><button class="camq" id="camq" aria-label="写真で探す">${ICON.camsearch}</button></div>
+    <div class="search">${ICON.search}<input id="q" type="search" enterkeyhint="search" placeholder="名前・サイズ・番号・金額で検索" value="${esc(state.q)}" autocomplete="off"><button class="clear" id="qc" aria-label="検索をクリア" ${state.q?'':'hidden'}>×</button></div>
     <input type="file" id="camfile" accept="image/*" capture="environment" hidden>
     <input type="file" id="libfile" accept="image/*" hidden>
     <div class="chips" id="chips"></div>
   </div>
-  <main id="results"></main>`;
+  <main id="results"></main>${dockHtml('c')}`;
   bandCompact(); deepVis();
   const q=document.getElementById('q'), qc=document.getElementById('qc');
   q.addEventListener('input', ()=>{ state.q=q.value; qc.hidden=!state.q; drawResults(); });
   q.addEventListener('keydown', e=>{ if(e.key==='Enter') q.blur(); });
   qc.onclick=()=>{ state.q=''; q.value=''; qc.hidden=true; drawResults(); q.focus(); };
-  document.getElementById('camq').onclick=photoSourceMenu;
   ['camfile','libfile'].forEach(id=>document.getElementById(id).onchange=e=>{ const f=e.target.files[0]; e.target.value=''; if(f) photoSearch(f); });
   $app.querySelectorAll('[data-brand]').forEach(b=>b.onclick=()=>{ state.brand=+b.dataset.brand; state.cat=''; state.kind=''; viewCatalog(); b.scrollIntoView({inline:'center',block:'nearest'}); });
+  const tb=$app.querySelector('.tabs'), on=tb?.querySelector('.on'); if(on) tb.scrollLeft=on.offsetLeft-tb.offsetLeft-(tb.clientWidth-on.offsetWidth)/2;   // ホームから入った時も選んだブランドが見えるように
   document.getElementById('toc').onclick=openToc;
   document.getElementById('menu').onclick=menu;
-  document.getElementById('add').onclick=addMenu;
+  bindDock();
   drawResults();
 }
 function drawChips(){
@@ -533,6 +545,7 @@ function drawChips(){
   if(state.color && !colCount[state.color]) state.color='';
   state.dups=dupIds(items); const dupN=state.dups.size; if(!dupN) state.onlyDup=false;
   const checkN=items.filter(i=>i.needs_check).length, missN=items.filter(i=>missingOf(i).length).length; if(!missN) state.onlyMiss=false;
+  const zeroN=items.filter(i=>i.stock===0).length, nophN=items.filter(i=>!i.photos?.length).length; if(!zeroN) state.onlyZero=false; if(!nophN) state.onlyNoPhoto=false;
   const el=document.getElementById('chips');
   el.innerHTML = `
     <div class="frow"><span class="flab">品目</span>
@@ -550,16 +563,18 @@ function drawChips(){
     </div>`:''}
     <div class="frow tog">
       <button class="chip gold ${state.onlyStock?'on':''}" data-toggle="onlyStock">在庫あり</button>
+      ${zeroN?`<button class="chip gold ${state.onlyZero?'on':''}" data-toggle="onlyZero">在庫なし ${zeroN}</button>`:''}
       ${checkN?`<button class="chip gold ${state.onlyCheck?'on':''}" data-toggle="onlyCheck">要確認 ${checkN}</button>`:''}
       ${missN?`<button class="chip gold ${state.onlyMiss?'on':''}" data-toggle="onlyMiss">未入力 ${missN}</button>`:''}
+      ${nophN?`<button class="chip gold ${state.onlyNoPhoto?'on':''}" data-toggle="onlyNoPhoto">写真なし ${nophN}</button>`:''}
       ${dupN?`<button class="chip gold ${state.onlyDup?'on':''}" data-toggle="onlyDup">見分け未入力 ${dupN}</button>`:''}
-      ${(state.cat||state.color||state.kind||state.onlyStock||state.onlyCheck||state.onlyMiss||state.onlyDup)?'<button class="chip clearall" data-clear>条件をクリア</button>':''}
+      ${(state.cat||state.color||state.kind||anyFlag())?'<button class="chip clearall" data-clear>条件をクリア</button>':''}
     </div>`;
   el.querySelectorAll('[data-cat]').forEach(b=>b.onclick=()=>{ state.cat=b.dataset.cat; state.kind=''; drawResults(); });
   el.querySelectorAll('[data-color]').forEach(b=>b.onclick=()=>{ state.color=b.dataset.color; drawResults(); });
   el.querySelectorAll('[data-kind]').forEach(b=>b.onclick=()=>{ state.kind=b.dataset.kind; drawResults(); });
-  el.querySelectorAll('[data-toggle]').forEach(b=>b.onclick=()=>{ state[b.dataset.toggle]=!state[b.dataset.toggle]; drawResults(); });
-  const cl=el.querySelector('[data-clear]'); if(cl) cl.onclick=()=>{ Object.assign(state,{cat:'',color:'',kind:'',onlyStock:false,onlyCheck:false,onlyMiss:false,onlyDup:false}); drawResults(); };
+  el.querySelectorAll('[data-toggle]').forEach(b=>b.onclick=()=>{ const k=b.dataset.toggle; state[k]=!state[k]; if(state[k] && k==='onlyStock') state.onlyZero=false; if(state[k] && k==='onlyZero') state.onlyStock=false; drawResults(); });
+  const cl=el.querySelector('[data-clear]'); if(cl) cl.onclick=()=>{ clearFilters(); drawResults(); };
   document.getElementById('sort').onchange=e=>{ state.sort=e.target.value; savePref(); drawResults(); };
 }
 function sortedTiles(tiles){
@@ -577,10 +592,10 @@ function drawResults(){
   const brandSeries = state.series.filter(inBrand);
   const sids = new Set(brandSeries.map(s=>s.id));
   const brandItems = state.items.filter(i=>sids.has(i.series_id));
-  const filtering = !!(state.q || state.cat || state.onlyStock || state.onlyCheck || state.onlyMiss || state.onlyDup || state.color || state.kind);
+  const filtering = !!(state.q || state.cat || anyFlag() || state.color || state.kind);
   const nq = norm(state.q);
   let tiles = brandSeries.map(s=>{ const all=itemsOf(s.id), hit=all.filter(matches); return { s, all, hit, show: filtering?hit:all }; })
-    .filter(t => !filtering || t.hit.length || (state.q && !state.cat && !state.onlyStock && !state.onlyCheck && !state.onlyMiss && !state.onlyDup && !state.color && !state.kind && norm(t.s.name).includes(nq)));
+    .filter(t => !filtering || t.hit.length || (state.q && !state.cat && !anyFlag() && !state.color && !state.kind && norm(t.s.name).includes(nq)));
   tiles = sortedTiles(tiles);
   const hits = filtering ? brandItems.filter(matches) : [];
   if(state.sort==='sell') hits.sort((a,b)=>b.sell-a.sell); else if(state.sort==='stock') hits.sort((a,b)=>(b.stock||0)-(a.stock||0)); else hits.sort((a,b)=>jaSort(seriesById(a.series_id).name,seriesById(b.series_id).name)||a.sort-b.sort);
@@ -632,6 +647,145 @@ function scrollToEl(el){ if(!el) return;
     else clearInterval(id);
   },120);
   setTimeout(()=>clearInterval(id),6000);
+}
+
+/* ---------- 下の帯（ホーム・カタログ共通） ---------- */
+function dockHtml(on){
+  const b=(id,ic,t,cur)=>`<button id="${id}" ${cur?'class="on" aria-current="page"':''}>${ic}<span>${t}</span></button>`;
+  return `<nav class="dock" aria-label="メイン">${b('dkHome',ICON.home,'ホーム',on==='h')}${b('dkCat',ICON.shelf,'カタログ',on==='c')}${b('camq',ICON.camsearch,'写真で探す')}${b('add',ICON.plus,'追加')}</nav>`;
+}
+function bindDock(){
+  const top=()=>window.scrollTo({ top:0, behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth' });
+  const home=route()[0]!=='c';
+  document.getElementById('dkHome').onclick=()=>{ if(!home) return go('/'); if(state.q){ state.q=''; viewHome(); } top(); };
+  document.getElementById('dkCat').onclick=()=>home ? go('/c') : top();
+  document.getElementById('camq').onclick=photoSourceMenu;
+  document.getElementById('add').onclick=addMenu;
+}
+
+/* ---------- ホーム ---------- */
+const DAY=864e5;
+const dayStart = d => { const x=new Date(d); x.setHours(0,0,0,0); return x; };
+const agoDays = n => { const x=dayStart(new Date()); x.setDate(x.getDate()-n); return x; };
+const md = d => `${d.getMonth()+1}/${d.getDate()}`;
+function whenLabel(iso){ const d=new Date(iso), n=Math.round((dayStart(new Date())-dayStart(d))/DAY), t=`${d.getHours()}:${String(d.getMinutes()).padStart(2,'0')}`; return n<=0 ? t : n===1 ? `昨日 ${t}` : md(d); }
+// 同じ品目を続けて押した記録は1回にまとめる。＋を押し間違えて−で戻した分は0になるので数えない
+const MERGE_MS=10*6e4;
+function settle(log){
+  const open=new Map(), out=[];
+  for(const l of [...log].sort((a,b)=>a.created_at<b.created_at?-1:a.created_at>b.created_at?1:(a.id||0)-(b.id||0))){
+    const t=+new Date(l.created_at), g=open.get(l.item_id);
+    if(g && t-g.t<=MERGE_MS){ g.delta+=l.delta; g.after=l.stock_after; g.t=t; g.at=l.created_at; }
+    else { const n={ item_id:l.item_id, delta:l.delta, after:l.stock_after, t, at:l.created_at }; open.set(l.item_id,n); out.push(n); }
+  }
+  return out.filter(g=>g.delta).sort((a,b)=>b.t-a.t);
+}
+const home={ days:7, dir:'down', log:null, err:'' };   // log：直近30日の記録（まとめた後）
+const signed = n => (n>0?'＋':n<0?'−':'')+Math.abs(n);
+const itemById = id => state.items.find(i=>i.id===id);
+function homeLine(it){ const s=seriesById(it.series_id); return `<span class="hl"><b>${esc(s?.name||'')}</b><span>${esc(itemTitle(it))}</span></span>`; }
+const homeThumb = it => { const p=it.photos?.[0]; return `<span class="hth ${p?'':'empty'}" ${bgS(p)}>${p?'':'器'}</span>`; };
+
+function viewHome(){
+  state.brand=0; clearFilters();   // ホームはいつも全体を見る画面。カタログの絞り込みはここで解く
+  const zero=state.items.filter(i=>i.stock===0).length;
+  $app.innerHTML=`
+  <header class="bar band hband">
+    <div class="bar-row">
+      <div class="brandmark"><svg class="fude" role="img" aria-label="伏見堂"><use href="#fushimido"/></svg><small>器カタログ</small></div>
+      <button class="iconbtn" id="menu" aria-label="メニュー">${ICON.menu}</button>
+    </div>
+    <div class="search">${ICON.search}<input id="hq" type="search" enterkeyhint="search" placeholder="名前・サイズ・番号・金額で検索" value="${esc(state.q)}" autocomplete="off" aria-label="品目を検索"><button class="clear" id="hqc" aria-label="検索をクリア" ${state.q?'':'hidden'}>×</button></div>
+    <p class="hsum"><span>在庫<b class="num" data-sum="">${state.items.reduce((a,i)=>a+(i.stock||0),0)}</b>点</span><span>品目<b class="num">${state.items.length}</b></span><button type="button" data-open="onlyZero" ${zero?'':'disabled'}>在庫なし<b class="num">${zero}</b></button></p>
+  </header>
+  <input type="file" id="camfile" accept="image/*" capture="environment" hidden>
+  <input type="file" id="libfile" accept="image/*" hidden>
+  <main class="home"><div id="hhits" ${state.q?'':'hidden'}></div><div id="hbody" ${state.q?'hidden':''}>
+    ${homeBrands()}
+    <section class="hsec" id="hmove"></section>
+    <section class="hsec" id="hfeed"></section>
+    ${homeTodo()}
+  </div></main>${dockHtml('h')}`;
+  deepVis(); bindDock();
+  const q=document.getElementById('hq'), qc=document.getElementById('hqc');
+  q.addEventListener('input',()=>{ state.q=q.value; qc.hidden=!state.q; drawHomeHits(); });
+  q.addEventListener('keydown',e=>{ if(e.key==='Enter' && !e.isComposing) q.blur(); });
+  qc.onclick=()=>{ state.q=''; q.value=''; qc.hidden=true; drawHomeHits(); q.focus(); };
+  ['camfile','libfile'].forEach(id=>document.getElementById(id).onchange=e=>{ const f=e.target.files[0]; e.target.value=''; if(f) photoSearch(f); });
+  document.getElementById('menu').onclick=menu;
+  $app.querySelectorAll('[data-open]').forEach(b=>b.onclick=()=>{ state.q=''; state[b.dataset.open]=true; go('/c'); });
+  $app.querySelectorAll('[data-hb]').forEach(b=>b.onclick=()=>{ state.q=''; state.brand=+b.dataset.hb; go('/c'); });
+  if(state.q) drawHomeHits();
+  drawMove(); drawFeed(); loadMove();
+}
+function homeBrands(){
+  const list=state.brands.map(b=>{ const ss=state.series.filter(s=>s.brand_id===b.id), ids=new Set(ss.map(s=>s.id)), its=state.items.filter(i=>ids.has(i.series_id));
+    return { b, n:its.length, p:ss.map(heroOf).find(Boolean)||'' }; }).filter(x=>x.n);
+  if(!list.length) return '';
+  return `<section class="hsec hbsec"><h2 class="hh">ブランド</h2><div class="hbrands">${list.map(({b,n,p})=>`<button data-hb="${b.id}"><span class="hbp ${p?'':'empty'}" ${bgS(p)}>${p?'':'器'}</span><span class="hbn">${esc(b.name)}</span><span class="hbc num">${n}品目</span></button>`).join('')}</div></section>`;
+}
+function homeTodo(){
+  const c=f=>state.items.filter(f).length;
+  const rows=[['onlyCheck','要確認','値段や在庫の確認が必要',c(i=>i.needs_check)],['onlyMiss','未入力','空欄が残っている',c(i=>missingOf(i).length)],['onlyNoPhoto','写真なし','写真で探しても出てこない',c(i=>!i.photos?.length)],['onlyDup','見分け未入力','同じ内容で区別がつかない',dupIds(state.items).size]].filter(r=>r[3]);
+  return `<section class="hsec"><h2 class="hh">整えること</h2>${rows.length?`<div class="hlist">${rows.map(([k,t,d,n])=>`<button class="htodo" data-open="${k}"><span><b>${t}</b><small>${d}</small></span><i class="num">${n}</i>${ICON.next}</button>`).join('')}</div>`:'<p class="hempty">すべて整っています</p>'}</section>`;
+}
+function drawHomeHits(){
+  const el=document.getElementById('hhits'), body=document.getElementById('hbody'); if(!el) return;
+  const on=!!state.q.trim(); el.hidden=!on; body.hidden=on; if(!on){ el.innerHTML=''; return; }
+  const hits=state.items.filter(matches).sort((a,b)=>jaSort(seriesById(a.series_id)?.name||'',seriesById(b.series_id)?.name||'')||a.sort-b.sort), N=20;
+  el.innerHTML = hits.length ? `<h2 class="hh">検索結果<small class="num">${hits.length}品目</small></h2><div class="rows">${hits.slice(0,N).map(i=>rowHtml(i,true)).join('')}</div><button class="btn ghost" id="hmore">${hits.length>N?`残り${hits.length-N}品目もカタログで見る`:'カタログで絞り込む'}</button>`
+    : `<div class="empty-state"><b>見つかりません</b>ひらがな・カタカナ・数字どれでも探せます</div>`;
+  document.getElementById('hmore')?.addEventListener('click',()=>go('/c'));
+  bindRows();
+}
+let moveSeq=0;
+async function loadMove(){   // 在庫の記録は一覧と別に読む（遅くても検索やブランドはすぐ使える）
+  const k=++moveSeq;
+  try{ const r=settle(await api.recent(agoDays(29).toISOString())); if(k!==moveSeq) return; home.log=r; home.err=''; }
+  catch(e){ if(k!==moveSeq) return; home.err=errMsg(e); }
+  if(document.getElementById('hmove')){ drawMove(); drawFeed(); }
+}
+const seg=(name,opts,cur)=>`<span class="seg" role="group">${opts.map(([v,t])=>`<button type="button" data-${name}="${v}" aria-pressed="${String(v)===String(cur)}">${t}</button>`).join('')}</span>`;
+function drawMove(){
+  const el=document.getElementById('hmove'); if(!el) return;
+  const head=`<h2 class="hh">在庫の動き${MOCK?'<em>見本の記録</em>':''}${seg('days',[[7,'7日'],[30,'30日']],home.days)}</h2>`;
+  if(!home.log){ el.innerHTML=head+(home.err?`<p class="hempty">記録を読み込めませんでした：${esc(home.err)}<button type="button" class="linkbtn" id="hretry">もう一度読み込む</button></p>`:'<p class="hempty">読み込んでいます…</p>'); document.getElementById('hretry')?.addEventListener('click',()=>{ home.err=''; drawMove(); loadMove(); }); bindSeg(el); return; }
+  const from=agoDays(home.days-1), log=home.log.filter(l=>l.t>=+from);
+  const days=Array.from({length:home.days},(_,k)=>({ d:agoDays(home.days-1-k), up:0, down:0 })), at=new Map(days.map(x=>[+x.d,x]));
+  for(const l of log){ const x=at.get(+dayStart(l.t)); if(x) x[l.delta>0?'up':'down']+=Math.abs(l.delta); }
+  const up=days.reduce((a,x)=>a+x.up,0), down=days.reduce((a,x)=>a+x.down,0);
+  if(!log.length){ el.innerHTML=head+`<p class="hempty">この${home.days}日間、在庫の増減はありません。<br>品目の ＋ − を押すと、ここに動きが出ます。</p>`; bindSeg(el); return; }
+  const mu=Math.max(1,...days.map(x=>x.up)), md_=Math.max(1,...days.map(x=>x.down)), px=Math.min(14,104/(mu+md_));   // 上下とも同じ縮尺。1個だけの日を大きく見せない
+  const net=new Map(); for(const l of log) net.set(l.item_id,(net.get(l.item_id)||0)+l.delta);
+  const rank=[...net].map(([id,n])=>({ it:itemById(id), n })).filter(x=>x.it && (home.dir==='down'?x.n<0:x.n>0)).sort((a,b)=>Math.abs(b.n)-Math.abs(a.n)||String(a.it.code).localeCompare(b.it.code)).slice(0,5);
+  const lab=k=>home.days===7 || k===days.length-1 || (k%7===1 && k<days.length-3);
+  el.innerHTML=head+`<div class="hcard">
+    <div class="mvt" id="mvt"><span class="u"><i></i>増えた<b class="num">${up}</b></span><span class="d"><i></i>減った<b class="num">${down}</b></span><small id="mvd">${md(days[0].d)}〜${md(days.at(-1).d)}</small></div>
+    <div class="mv ${home.days===30?'many':''}" id="mv" tabindex="0" role="img" aria-label="${home.days}日間の在庫の増減。増えた${up}点、減った${down}点">
+      ${days.map((x,k)=>`<span class="mvc" data-k="${k}"><span class="mvu" style="height:${mu*px}px"><i style="height:${x.up*px}px"></i></span><span class="mvn" style="height:${md_*px}px"><i style="height:${x.down*px}px"></i></span><small class="num">${lab(k)?(k===days.length-1?'今日':md(x.d)):''}</small></span>`).join('')}
+    </div>
+    <div class="rkh"><b>動いた品目</b>${seg('dir',[['down','減った'],['up','増えた']],home.dir)}</div>
+    ${rank.length?`<ol class="rk">${rank.map(({it,n},k)=>`<li><button type="button" data-go="${esc(it.id)}"><i class="rkn num">${k+1}</i>${homeThumb(it)}${homeLine(it)}<span class="rkv num ${n>0?'u':'d'}"><b>${signed(n)}</b><small>残り ${it.stock??'未'}</small></span></button></li>`).join('')}</ol>`:`<p class="hempty in">この期間に${home.dir==='down'?'減った':'増えた'}品目はありません</p>`}
+  </div>`;
+  bindSeg(el); bindGo(el);
+  const mv=document.getElementById('mv'), out=document.getElementById('mvd'), base=out.textContent; let cur=-1;
+  const show=k=>{ cur=k; mv.querySelectorAll('.mvc').forEach((c,j)=>c.classList.toggle('on',j===k)); const x=days[k]; out.textContent = x ? `${md(x.d)}　増 ${x.up}・減 ${x.down}` : base; out.classList.toggle('on',!!x); };
+  const pick=e=>{ const r=mv.getBoundingClientRect(); show(Math.max(0,Math.min(days.length-1,Math.floor((e.clientX-r.left)/r.width*days.length)))); };
+  mv.onpointerdown=pick; mv.onpointermove=e=>{ if(e.pointerType==='mouse'||e.buttons) pick(e); }; mv.onpointerleave=e=>{ if(e.pointerType==='mouse') show(-1); };
+  mv.onkeydown=e=>{ const d={ArrowLeft:-1,ArrowRight:1}[e.key]; if(d){ e.preventDefault(); show(Math.max(0,Math.min(days.length-1,(cur<0?days.length:cur)+d))); } if(e.key==='Escape') show(-1); };
+}
+function bindSeg(el){
+  el.querySelectorAll('[data-days]').forEach(b=>b.onclick=()=>{ home.days=+b.dataset.days; drawMove(); });
+  el.querySelectorAll('[data-dir]').forEach(b=>b.onclick=()=>{ home.dir=b.dataset.dir; drawMove(); });
+}
+const bindGo = el => el.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>go('/i/'+b.dataset.go));
+function drawFeed(){
+  const el=document.getElementById('hfeed'); if(!el) return;
+  const list=(home.log||[]).map(l=>({ l, it:itemById(l.item_id) })).filter(x=>x.it).slice(0,6);
+  if(!list.length){ el.innerHTML=''; el.hidden=true; return; }
+  el.hidden=false;
+  el.innerHTML=`<h2 class="hh">最近の記録${MOCK?'<em>見本の記録</em>':''}</h2><div class="hlist">${list.map(({l,it})=>`<button type="button" class="hfd" data-go="${esc(it.id)}">${homeThumb(it)}${homeLine(it)}<span class="rkv num ${l.delta>0?'u':'d'}"><b>${signed(l.delta)}</b><small>${whenLabel(l.at)}</small></span></button>`).join('')}</div>`;
+  bindGo(el);
 }
 
 /* ---------- 写真で探す ---------- */
@@ -779,7 +933,7 @@ const catOrder = c => { const i=CAT_ORDER.indexOf(c); return i<0?99:i; };
 
 /* ---------- series ---------- */
 function viewSeries(id){
-  const s = seriesById(id); if(!s) return go('/');
+  const s = seriesById(id); if(!s) return go('/c');
   const items = itemsOf(id);
   const groups = {};
   items.forEach(i=>(groups[i.category] ||= []).push(i));
@@ -807,7 +961,7 @@ function viewSeries(id){
       <section class="cat" id="c${k}"><h2>${esc(c||'品目未入力')}</h2><div class="rows">${groups[c].map(it=>rowHtml(it)).join('')}</div></section>`).join('') || '<div class="empty-state"><b>品目がありません</b>右上の＋から追加できます</div>'}
     ${hasDesc()&&s.description?`<h2 class="about-h">このシリーズについて</h2>`:''}${descBlock(s)}
   </main>`;
-  document.getElementById('bk').onclick=()=>go('/');
+  document.getElementById('bk').onclick=()=>go('/c');
   document.getElementById('ed').onclick=()=>go('/edit/s/'+id);
   document.getElementById('add').onclick=()=>go('/edit/i/new?s='+id);
   $app.querySelectorAll('[data-jump]').forEach(b=>b.onclick=()=>{ const el=document.getElementById(b.dataset.jump); const top=el.getBoundingClientRect().top+scrollY-(document.querySelector('.bar')?.offsetHeight||0)-(document.querySelector('.catnav')?.offsetHeight||0)-6; scrollTo({top,behavior:'smooth'}); });
@@ -872,7 +1026,7 @@ function viewItem(id){
   const mg = margin(it), rate = mg!=null && it.sell ? `${Math.round(mg/it.sell*100)}%` : '', miss = missingOf(it);
   $app.innerHTML = `
   <header class="bar"><div class="bar-row">
-    <button class="back" id="bk">${ICON.back}${esc(s?.name||'戻る')}</button>
+    <button class="back" id="bk">${ICON.back}${viaHome===id?'ホーム':esc(s?.name||'戻る')}</button>
     <div class="bar-title"></div>
     <button class="iconbtn" id="ed" aria-label="品目を編集">${ICON.edit}</button>
   </div></header>
@@ -900,7 +1054,7 @@ function viewItem(id){
     ${listingHtml(it)}
     <div class="hist"><h3>在庫の履歴</h3><div id="hist"><div class="muted">読み込み中…</div></div></div>
   </main>`;
-  document.getElementById('bk').onclick=()=>go('/s/'+it.series_id);
+  document.getElementById('bk').onclick=()=>go(viaHome===id ? '/' : '/s/'+it.series_id);
   document.getElementById('sl').onclick=()=>go('/s/'+it.series_id);
   document.getElementById('ed').onclick=()=>go('/edit/i/'+id);
   document.getElementById('mis')?.addEventListener('click',()=>go(miss.length===1 && s?.name.startsWith(NONAME) ? '/edit/s/'+s.id : '/edit/i/'+id));
@@ -1152,7 +1306,7 @@ function editSeries(id){
   if(del) del.onclick=async()=>{
     const n=itemsOf(id).length;
     if(!(await ask(`シリーズ「${s.name}」と、その品目 ${n} 件をすべて削除します。元に戻せません。`))) return;
-    try{ await api.deleteSeries(id); await refreshAfter(()=>{ state.series=state.series.filter(x=>x.id!==id); state.items=state.items.filter(i=>i.series_id!==id); }); guard=null; toast('削除しました'); location.replace('#/'); }catch(err){ toast('削除できませんでした：'+errMsg(err)); }
+    try{ await api.deleteSeries(id); await refreshAfter(()=>{ state.series=state.series.filter(x=>x.id!==id); state.items=state.items.filter(i=>i.series_id!==id); }); guard=null; toast('削除しました'); location.replace('#/c'); }catch(err){ toast('削除できませんでした：'+errMsg(err)); }
   };
 }
 
