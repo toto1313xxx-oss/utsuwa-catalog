@@ -19,6 +19,7 @@ const ICON = {
   home:'<svg viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v9h-5.5v-6h-5v6H4z"/></svg>',
   shelf:'<svg viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="1"/><rect x="13" y="4" width="7" height="7" rx="1"/><rect x="4" y="13" width="7" height="7" rx="1"/><rect x="13" y="13" width="7" height="7" rx="1"/></svg>',
   next:'<svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>',
+  help:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.6 2.2c-.7.4-1.1.9-1.1 1.8M12 16.6v.1"/></svg>',
   menu:'<svg viewBox="0 0 24 24"><path d="M5 7h14M5 12h14M5 17h14"/></svg>',
 };
 // 開いているシート・目次などを閉じる（端末の「戻る」で画面だけ変わって残るのを防ぐ）
@@ -519,6 +520,7 @@ function viewCatalog(){
       <button class="back bkh" id="bkh">${ICON.back}ホーム</button><div class="bar-title">カタログ</div>
       <button class="iconbtn" id="add" aria-label="追加">${ICON.plus}</button>
       <button class="iconbtn" id="toc" aria-label="目次">${ICON.toc}</button>
+      <button class="iconbtn" id="man" aria-label="説明書">${ICON.help}</button>
       <button class="iconbtn" id="menu" aria-label="メニュー">${ICON.menu}</button>
     </div>
     ${state.brands.length>1 ? `<div class="tabs"><button class="tab ${state.brand===0?'on':''}" data-brand="0">すべて</button>${state.brands.map(b=>`<button class="tab ${b.id===state.brand?'on':''}" data-brand="${b.id}">${esc(b.name)}</button>`).join('')}</div>` : ''}
@@ -539,7 +541,7 @@ function viewCatalog(){
   $app.querySelectorAll('[data-brand]').forEach(b=>b.onclick=()=>{ state.brand=+b.dataset.brand; state.cat=''; state.kind=''; viewCatalog(); b.scrollIntoView({inline:'center',block:'nearest'}); });
   const tb=$app.querySelector('.tabs'), on=tb?.querySelector('.on'); if(on) tb.scrollLeft=on.offsetLeft-tb.offsetLeft-(tb.clientWidth-on.offsetWidth)/2;   // ホームから入った時も選んだブランドが見えるように
   document.getElementById('toc').onclick=openToc;
-  document.getElementById('menu').onclick=menu;
+  document.getElementById('menu').onclick=menu; document.getElementById('man').onclick=manualSheet;
   document.getElementById('add').onclick=addMenu;
   document.getElementById('camq').onclick=photoSourceMenu;
   document.getElementById('bkh').onclick=()=>go('/');
@@ -748,7 +750,7 @@ function viewHome(){
   if(home.sel[0]==='b' && !state.brands.some(b=>'b'+b.id===home.sel)) home.sel='down';
   document.body.classList.remove('showtop');
   $app.innerHTML=`<div class="hm ${state.q?'find':''}" id="hm">
-  <header class="hmh"><div class="hmt"><svg class="fude" role="img" aria-label="伏見堂"><use href="#fushimido"/></svg><button id="menu" aria-label="メニュー">${ICON.menu}</button></div><div class="hmf"><label class="hms">${ICON.search}<input id="hq" type="search" enterkeyhint="search" placeholder="名前・番号・金額" value="${esc(state.q)}" autocomplete="off" aria-label="品目を検索"><button type="button" id="hqc" aria-label="検索をやめる" ${state.q?'':'hidden'}>×</button></label>
+  <header class="hmh"><div class="hmt"><svg class="fude" role="img" aria-label="伏見堂"><use href="#fushimido"/></svg><button id="man" class="manb">説明書</button><button id="menu" aria-label="メニュー">${ICON.menu}</button></div><div class="hmf"><label class="hms">${ICON.search}<input id="hq" type="search" enterkeyhint="search" placeholder="名前・番号・金額" value="${esc(state.q)}" autocomplete="off" aria-label="品目を検索"><button type="button" id="hqc" aria-label="検索をやめる" ${state.q?'':'hidden'}>×</button></label>
     <button id="camq" class="key">${ICON.cam}<span>写真</span></button><button id="add" class="key">${ICON.plus}<span>登録</span></button></div></header>
   <input type="file" id="camfile" accept="image/*" capture="environment" hidden>
   <input type="file" id="libfile" accept="image/*" hidden>
@@ -766,7 +768,7 @@ function viewHome(){
   qc.onclick=()=>{ state.q=''; q.value=''; find(); };
   document.getElementById('camq').onclick=photoSourceMenu;
   document.getElementById('add').onclick=addMenu;
-  document.getElementById('menu').onclick=menu;
+  document.getElementById('menu').onclick=menu; document.getElementById('man').onclick=manualSheet;
   ['camfile','libfile'].forEach(id=>document.getElementById(id).onchange=e=>{ const f=e.target.files[0]; e.target.value=''; if(f) photoSearch(f); });
   const main=document.getElementById('hml'), top=home.top;
   drawHome(); main.scrollTop=top;   // 品目から戻った時に、見ていた位置へ
@@ -1451,6 +1453,40 @@ function addMenu(){
   el.innerHTML=`<div class="sheet"><button class="btn" data-a="i">品目を追加</button><button class="btn ghost" data-a="s">新しいシリーズを追加</button><button class="btn ghost" data-a="x" style="border-color:transparent">閉じる</button></div>`;
   document.body.appendChild(el);
   el.onclick=e=>{ const a=e.target.dataset?.a; if(e.target===el||a){ el.remove(); if(a==='i') go('/edit/i/new'); if(a==='s') go('/edit/s/new'); } };
+}
+// 取り扱い説明書。画面の動きを変えたら、ここも直す
+const MANUAL=[
+  ['品目を探す',['ホーム上の欄に、名前・番号・金額を入れます。','「写真」を押して器を撮ると、似ているシリーズを近い順に出します。違うこともあるので、写真を見比べてください。','ブランドから探す時は、右下の「ブランド」を押します。']],
+  ['在庫を増やす・減らす',['品目ページの在庫の「＋」「−」を1回押すと、1つ変わります。押した時点で保存されます。','減らした数はすべて「販売数」、増やした数は「入荷数」に数えます。破損や数え間違いで減らした分も、販売数に入ります。']],
+  ['品目を登録する',['ホームの「登録」→「品目を追加」を押します。','写真は、1 全体・2 図柄・3 刻印の順に撮ります。1枚目が一覧の表紙になります。','必須の欄はありません。分からない欄は空のまま保存でき、後から「要確認」で探せます。','管理番号は自動で付きます。','カップ＆ソーサーは「形・用途・寸法（任意）」に、ソーサーの直径も入れられます。']],
+  ['カップの形（リー・ピオニーなど）',()=>shapesHtml()],
+  ['状態A・B・Cの値段',['編集画面で、状態ごとに買値と売値を入れます。使う状態だけで構いません。','在庫は状態別に分かれません。在庫金額は、基本の買値・売値で計算します。','ランキングの「売値」「粗利率」は状態Aで並びます。Aの値段がない品は、基本の値段を使います。','基本の買値・売値が両方とも空欄なら、保存した時に一番上の状態の値段が入ります。']],
+  ['直す・消す',['品目ページ右上の鉛筆を押すと、編集できます。直したら「保存」を押してください。','削除は編集画面の一番下です。消すと元に戻せません。']],
+  ['出品文を作る',['品目ページの「出品用の説明文」を開きます。','実物を見て、商品の状態・裏印・付属品を選ぶと、説明文をコピーできます。','店舗共通の文は、メニューの「出品文の定型文」で決めます。']],
+  ['ホームの下のキー',[['ランキング','販売数・入荷数・在庫数・売値・粗利率の上位50品目'],['動いた品','この30日に在庫が増減した品'],['デッド在庫',`${DEADS[0]}日以上、在庫が動いていない品`],['在庫金額','買値と売値の合計。空欄のある品は入りません'],['補充の候補','この30日で2点以上売れ、残りが販売数以下の品'],['今日の登録','今日登録した品'],['在庫なし','在庫が0の品'],['要確認','空欄がある品と、要確認のメモがある品'],['値段の変更','この30日に基本の値段を変えた品。状態A・B・Cの値段は記録しません'],['見分け','入力内容が同じで、区別がつかない品'],['写真なし','写真が付いていない品']]],
+  ['控えを取る',['メニューの「データを書き出す（控え）」で保存します。「全データ」は控え用、「CSV」は表計算用です。','写真の画像は入りません。']],
+  ['困った時',[['新しい画面にならない','アプリを一度閉じて、開き直します'],['ほかの端末の変更が出ない','メニューの「最新の状態にする」を押します'],['合言葉を聞かれた','店の合言葉を入れます']]]];
+// カップの形：[ブランド, 形, 用途, 見た目, 例の写真]。見た目は店の写真で確かめたもの、名前と用途の出典は docs/description-sources.md。写真が空なら、その形を登録した品の写真を使う
+const SHAPES=[
+  ['ウェッジウッド','リー','紅茶・コーヒー兼用','丸みのある胴に、低い台が付いた形。口はあまり開きません。','WW_p005.jpg'],
+  ['ウェッジウッド','ピオニー','紅茶用','浅めで、口が外へ大きく開いた形。持ち手は縁より高く、くるりと巻いています。','WW_p006.jpg'],
+  ['ウェッジウッド','ボンド','コーヒー用','まっすぐな筒の形。','WW_p014.jpg'],
+  ['コペンハーゲン・ヘレンド','ティーカップ','紅茶用','浅くて口が広い形。仕様が「浅型」の品は、この形です。','RC_p005.jpg'],
+  ['コペンハーゲン・ヘレンド','コーヒーカップ','コーヒー用','背が高く、口が狭い形。仕様が「深型」の品は、この形です。','RC_p004.jpg'],
+  ['大倉陶園','モーニング碗皿','モーニング用','たっぷり入る、大きめのカップ。','OK_p000.jpg'],
+  ['大倉陶園','ティー・コーヒー碗皿','紅茶・コーヒー兼用','浅めで、口が広い形。','OK_p005.jpg'],
+  ['大倉陶園','コーヒー碗皿','コーヒー用','ティー・コーヒー碗皿より深い形。','OK_p017.jpg'],
+  ['マイセン','ノイアー・アウスシュニット','紅茶・コーヒー兼用','縁が波形のカップ。',''],
+  ['ヘレンド','デミタスカップ','コーヒー用','小さなコーヒーカップ。','']];
+const shapePhoto = ([b,k,,,p]) => p || state.items.find(i=>iInfo(i).shape===k && i.photos?.length && b.includes(brandById(seriesById(i.series_id)?.brand_id)?.name))?.photos[0] || '';
+const shapesHtml = () => `<p>編集画面の「形の名前」に入れる名前です。名前が分からない形や、ここに無い形は、空欄のままで構いません。</p>`+SHAPES.map(x=>{ const p=shapePhoto(x); return `<div class="shp"><span class="ph ${p?'':'empty'}" ${bgS(p)}>${p?'':'写真なし'}</span><div><small>${x[0]}</small><b>${x[1]}</b><i>${x[2]}</i><p>${x[3]}</p></div></div>`; }).join('');
+function manualSheet(){
+  const el=document.createElement('div'); el.className='toc man'; el.setAttribute('role','dialog'); el.setAttribute('aria-label','取り扱い説明書');
+  el.innerHTML=`<div class="toc-head"><div class="toc-title"><div><b>取り扱い説明書</b><small>見たい項目を押すと開きます</small></div></div><button class="iconbtn" data-x aria-label="閉じる">×</button></div>
+    <div class="toc-body">${MANUAL.map(([t,l])=>`<details><summary>${t}</summary>${typeof l==='function' ? l() : Array.isArray(l[0]) ? `<dl>${l.map(([a,b])=>`<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl>` : `<ul>${l.map(x=>`<li>${x}</li>`).join('')}</ul>`}</details>`).join('')}</div>`;
+  const back=document.activeElement, close=()=>{ el.remove(); document.body.style.overflow=''; back?.focus?.({ preventScroll:true }); };
+  document.body.appendChild(el); document.body.style.overflow='hidden';
+  const x=el.querySelector('[data-x]'); x.onclick=close; x.focus({ preventScroll:true }); el.onkeydown=e=>{ if(e.key==='Escape') close(); };
 }
 function menu(){
   const el=document.createElement('div'); el.className='sheet-wrap';
