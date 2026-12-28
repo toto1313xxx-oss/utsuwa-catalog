@@ -429,7 +429,20 @@ function readNum(fd, name, label, int){
   if(!(int?/^\d{1,9}$/:/^(\d+\.?\d*|\.\d+)$/).test(v)) throw Object.assign(new Error(`${label}は数字1つで入れてください（今の入力：${fd.get(name)}）`),{ field:name });
   return +v; }
 const NUM_LABEL={dia:'口径・直径',h:'高さ',cap:'容量',w:'幅',d:'奥行'};
+// 状態ランク（A・B・C）ごとの買値・売値。info.ranks に { A:{buy,sell}, … } で持つ。在庫金額・粗利・並べ替えは基本の買値・売値で数え、ランキングだけは状態Aで比べる
+const GRADES=['A','B','C'];
+const rankOf = (it,k) => { const r=iInfo(it).ranks?.[k]; return { buy:r?.buy??null, sell:r?.sell??null }; };
+const ranksOf = it => GRADES.map(k=>({ k, ...rankOf(it,k) })).filter(r=>r.buy!=null||r.sell!=null);
+const rankA = it => { const a=rankOf(it,'A'); return a.buy==null&&a.sell==null ? { buy:it.buy, sell:it.sell } : a; };   // 状態Aの値段が無い品は基本の値段
+function rankFields(it){
+  const n=(k,f,l)=>`<div class="field">${U('円',`<input name="r_${k}_${f}" type="number" inputmode="numeric" min="0" max="999999999" step="1" value="${rankOf(it,k)[f]??''}" placeholder="未" aria-label="ランク${k}の${l}">`)}</div>`;
+  return `<div class="ranks"><div class="rk-h" aria-hidden="true"><span>状態</span><span>買値</span><span>売値</span></div>${GRADES.map(k=>`<div class="rk"><b class="rkb">${k}</b>${n(k,'buy','買値')}${n(k,'sell','売値')}</div>`).join('')}</div>
+    <p class="hint">状態ランクごとの値段です。使うランクだけ入れてください。上の買値・売値が両方とも空欄なら、入力した中で一番上のランクの値段が入ります。</p>`; }
+function rankCard(it){ const l=ranksOf(it); if(!l.length) return '';
+  return `<table class="rktable num"><thead><tr><th scope="col">状態</th><th scope="col">買値</th><th scope="col">売値</th><th scope="col">粗利</th></tr></thead><tbody>${l.map(r=>`<tr><th scope="row"><b class="rkb">${r.k}</b></th><td>${yen(r.buy)}</td><td>${yen(r.sell)}</td><td>${yen(margin(r))}</td></tr>`).join('')}</tbody></table>`; }
 function readItemInfo(fd, base){ const o={...iInfo(base)};
+  const rk={}; for(const k of GRADES){ const [buy,sell]=['buy','sell'].map(f=>{ const v=fd.get(`r_${k}_${f}`); return v==null||v===''?null:+v; }); if(buy!=null||sell!=null) rk[k]={ buy, sell }; }
+  if(Object.keys(rk).length) o.ranks=rk; else delete o.ranks;
   for(const k of ['dia','h','cap','w','d']){ const v=readNum(fd,'i_'+k,NUM_LABEL[k]); if(v==='') delete o[k]; else o[k]=v; }
   for(const k of ['qty','shape','use']){ const v=String(fd.get('i_'+k)||'').trim(); if(v) o[k]=v; else delete o[k]; }
   return o; }
@@ -474,7 +487,7 @@ function kindsOf(it){
   return [...new Set(k)];
 }
 const inBrand = s => state.brand===0 || s.brand_id===state.brand;
-function itemHay(it){ const s=seriesById(it.series_id), b=brandById(s?.brand_id), si=sInfo(s); return norm([s?.name,b?.name,bInfo(b).en,si.en,si.code,s?.description,it.category,it.spec,it.code,it.memo,it.color,iInfo(it).shape,iInfo(it).use,it.buy,it.sell].join(' ')); }
+function itemHay(it){ const s=seriesById(it.series_id), b=brandById(s?.brand_id), si=sInfo(s); return norm([s?.name,b?.name,bInfo(b).en,si.en,si.code,s?.description,it.category,it.spec,it.code,it.memo,it.color,iInfo(it).shape,iInfo(it).use,it.buy,it.sell,...ranksOf(it).flatMap(r=>[r.buy,r.sell])].join(' ')); }
 // 見分け：シリーズ・品目・仕様・色・メモがすべて同じ品目（文字だけでは区別できない）
 function dupIds(items){ const g=new Map(); for(const i of items){ const k=JSON.stringify([i.series_id,i.category,i.spec,i.color,i.memo]); g.has(k)?g.get(k).push(i.id):g.set(k,[i.id]); } return new Set([...g.values()].filter(v=>v.length>1).flat()); }
 const FLAGS=['onlyStock','onlyZero','onlyCheck','onlyNoPhoto','onlyDup'];
@@ -823,10 +836,10 @@ function homeList(){
   const rank=isRank(k), titles={ mov:'動いた品', dead:'デッド在庫', low:'補充の候補' }, tab=rank?tabs('sel',RANKS,k):k==='dead'?tabs('dead',DEADS.map(d=>[d,`${d}日`]),home.dead):'';
   const place=list=>{ let no=0, prev; return list.map((x,j)=>{ if(x.n!==prev){ no=j+1; prev=x.n; } return { ...x, no }; }); };   // 同じ数は同じ順位
   if(k==='mg'){   // 粗利率＝粗利÷売値。小数1桁まで同じなら同じ順位で、粗利の大きい方を先に出す
-    const l=place(I.filter(i=>margin(i)!=null && i.sell>0).map(it=>({ it, n:Math.round(margin(it)/it.sell*1000)/10 })).sort((a,b)=>b.n-a.n||margin(b.it)-margin(a.it)||String(a.it.code).localeCompare(b.it.code)).slice(0,50));
-    return hHead('ランキング','上位50品目',tab)+l.map(({it,n,no})=>hRow(it,{ no, v:`${n.toFixed(1)}%`, sm:1, w:`粗利 ${yen(margin(it))}・在庫 ${it.stock??'未'}` })).join('');
+    const l=place(I.map(it=>({ it, p:rankA(it) })).filter(x=>margin(x.p)!=null && x.p.sell>0).map(x=>({ ...x, n:Math.round(margin(x.p)/x.p.sell*1000)/10 })).sort((a,b)=>b.n-a.n||margin(b.p)-margin(a.p)||String(a.it.code).localeCompare(b.it.code)).slice(0,50));
+    return hHead('ランキング','上位50品目・状態A',tab)+l.map(({it,p,n,no})=>hRow(it,{ no, v:`${n.toFixed(1)}%`, sm:1, w:`粗利 ${yen(margin(p))}・在庫 ${it.stock??'未'}` })).join('');
   }
-  if(k==='most'||k==='price'){ const f=k==='most'?'stock':'sell'; const l=place(I.filter(i=>i[f]>0).map(it=>({ it, n:it[f] })).sort((a,b)=>b.n-a.n||String(a.it.code).localeCompare(b.it.code)).slice(0,50)); return hHead('ランキング','上位50品目',tab)+l.map(({it,n,no})=>hRow(it,{ no, v:k==='price'?yen(n):n, sm:k==='price', w:k==='price'?`在庫 ${it.stock??'未'}`:`売 ${yen(it.sell)}` })).join(''); }
+  if(k==='most'||k==='price'){ const f=k==='most'?(i=>i.stock):(i=>rankA(i).sell); const l=place(I.filter(i=>f(i)>0).map(it=>({ it, n:f(it) })).sort((a,b)=>b.n-a.n||String(a.it.code).localeCompare(b.it.code)).slice(0,50)); return hHead('ランキング',`上位50品目${k==='price'?'・状態A':''}`,tab)+l.map(({it,n,no})=>hRow(it,{ no, v:k==='price'?yen(n):n, sm:k==='price', w:k==='price'?`在庫 ${it.stock??'未'}`:`売 ${yen(it.sell)}` })).join(''); }
   const head=(n,extra='')=>hHead(rank?'ランキング':titles[k],n,tab+extra);
   if(!home.log) return head('')+(home.err?`<p class="hnote">記録を読み込めませんでした：${esc(home.err)}<button type="button" class="linkbtn" id="hretry">もう一度読み込む</button></p>`:hNote('読み込んでいます…'));
   if(k==='dead'){
@@ -1113,6 +1126,7 @@ function viewItem(id){
       <div class="sell"><i>売値</i><b>${yen(it.sell)}</b></div>
       <div class="wide"><i>粗利</i><b>${yen(mg)}<small style="font-size:12px;color:var(--mute);font-weight:500">　${rate}</small></b></div>
     </div>
+    ${rankCard(it)}
     <div class="stockcard"><i>在庫</i>${stepHtml(it,true)}</div>
     <dl class="mng num" id="mng"></dl>
     <section class="sgraph" id="sgraph"><div class="sgh"><h3>在庫の動き</h3></div><p class="sgn">読み込み中…</p></section>
@@ -1223,11 +1237,12 @@ async function editItem(idq){
       <div class="field"><label>売値</label>${U('円',`<input name="sell" type="number" inputmode="numeric" min="0" max="999999999" step="1" value="${esc(it.sell)}" placeholder="未">`)}</div>
       <div class="field"><label>在庫</label>${U('個',`<input name="stock" type="number" inputmode="numeric" min="0" max="999999" step="1" value="${it.stock??''}" placeholder="未">`)}</div>
     </div>
+    ${hasItemInfo()?rankFields(it):''}
     <div class="two">
       <div class="field"><label>色${it.color_est?'（写真から推定）':''}</label><select name="color"><option value="">未設定</option>${COLORS.map(([c])=>`<option ${it.color===c?'selected':''}>${c}</option>`).join('')}</select></div>
       <div class="field"><label>メモ</label><input name="memo" value="${esc(it.memo)}" placeholder="共箱 など"></div>
     </div>
-    ${hasItemInfo()?`<details class="opt" ${Object.keys(iInfo(it)).length?'open':''}><summary>形・用途・寸法（任意）</summary><div class="opt-b">
+    ${hasItemInfo()?`<details class="opt" ${Object.keys(iInfo(it)).some(k=>k!=='ranks')?'open':''}><summary>形・用途・寸法（任意）</summary><div class="opt-b">
       ${itemInfoFields(it)}
     </div></details>`:''}
     <div class="two">
@@ -1266,11 +1281,11 @@ async function editItem(idq){
   form.onsubmit=async e=>{
     e.preventDefault(); if(up.busy()) return toast('写真を読み込み中です。少しお待ちください');
     const fd=new FormData(form), sv=document.getElementById('sv');
-    if(isNew && !it.photos.length && !['category','spec','buy','sell','memo','needs_check','code','color'].some(k=>String(fd.get(k)||'').trim())) return toast('まだ何も入力されていません。写真だけでも保存できます');
+    if(isNew && !it.photos.length && !['category','spec','buy','sell','memo','needs_check','code','color',...GRADES.flatMap(k=>[`r_${k}_buy`,`r_${k}_sell`])].some(k=>String(fd.get(k)||'').trim())) return toast('まだ何も入力されていません。写真だけでも保存できます');
     try{
       Object.assign(it, { series_id:fd.get('series_id'), category:fd.get('category').trim(), spec:fd.get('spec').trim(), buy: fd.get('buy')===''?null:+fd.get('buy'), sell: fd.get('sell')===''?null:+fd.get('sell'),
         stock: fd.get('stock')==='' ? null : Math.max(0,+fd.get('stock')), memo:fd.get('memo').trim(), needs_check:fd.get('needs_check').trim(), code:fd.get('code').trim(), color_est: (fd.get('color')===base.color ? !!base.color_est : false), color:fd.get('color') });
-      if(hasItemInfo()) it.info=readItemInfo(fd, base);
+      if(hasItemInfo()){ it.info=readItemInfo(fd, base); const top=ranksOf(it)[0]; if(top && it.buy==null && it.sell==null){ it.buy=top.buy; it.sell=top.sell; } }
     }catch(err){ toast(err.message); showField(form, err.field); return; }
     sv.disabled=true;
     try{
@@ -1456,9 +1471,9 @@ function menu(){
 const csvCell = v => { let t=String(v??''); if(typeof v==='string' && /^[=+\-@\t\r]/.test(t)) t="'"+t; return /[",\r\n]/.test(t) ? '"'+t.replace(/"/g,'""')+'"' : t; };
 function toCsv(d){
   const S=new Map(d.series.map(s=>[s.id,s])), B=new Map(d.brands.map(b=>[b.id,b]));
-  const rows=[['管理番号','ブランド','シリーズ','品目','仕様','色','買値','売値','在庫','メモ','要確認','写真']];
+  const rows=[['管理番号','ブランド','シリーズ','品目','仕様','色','買値','売値','在庫','メモ','要確認','写真',...GRADES.flatMap(k=>[`買値${k}`,`売値${k}`])]];
   for(const i of [...d.items].sort((a,b)=>String(a.code).localeCompare(b.code))){ const s=S.get(i.series_id), b=B.get(s?.brand_id);
-    rows.push([i.code,b?.name,s?.name,i.category,i.spec,i.color,i.buy,i.sell,i.stock,i.memo,i.needs_check,(i.photos||[]).join(' ')]); }
+    rows.push([i.code,b?.name,s?.name,i.category,i.spec,i.color,i.buy,i.sell,i.stock,i.memo,i.needs_check,(i.photos||[]).join(' '),...GRADES.flatMap(k=>{ const r=rankOf(i,k); return [r.buy,r.sell]; })]); }
   return '\ufeff'+rows.map(r=>r.map(csvCell).join(',')).join('\r\n');
 }
 async function exportSheet(){
