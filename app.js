@@ -676,7 +676,7 @@ const signed = n => (n>0?'＋':n<0?'−':'')+Math.abs(n);
 const itemById = id => state.items.find(i=>i.id===id);
 let hMap=new Map(); const hItem = id => hMap.get(id);   // ホームの一覧用。描くたびに作り直す
 const home={ sel:'down', days:30, dead:60, raw:null, log:null, pr:undefined, prErr:'', err:'', top:0 };   // log：まとめた後の記録（新しい順）
-const RANKS=[['down','減った'],['up','増えた'],['most','在庫数'],['price','売値']], isRank = k => RANKS.some(r=>r[0]===k);
+const RANKS=[['down','減った'],['up','増えた'],['most','在庫数'],['price','売値'],['mg','粗利']], isRank = k => RANKS.some(r=>r[0]===k);
 const DEADS=[60,90,180];
 const VALS=[['val','ブランド別'],['vali','金額の大きい品']], isVal = k => k==='val'||k==='vali';
 // 在庫金額：買値・売値・在庫がそろった品だけで計算する。skip は数えられない品の数
@@ -811,6 +811,10 @@ function homeList(){
   // ここから在庫の記録を使う
   const rank=isRank(k), titles={ mov:'動いた品', dead:'デッド在庫', low:'補充の候補' }, tab=rank?tabs('sel',RANKS,k):k==='dead'?tabs('dead',DEADS.map(d=>[d,`${d}日`]),home.dead):'';
   const place=list=>{ let no=0, prev; return list.map((x,j)=>{ if(x.n!==prev){ no=j+1; prev=x.n; } return { ...x, no }; }); };   // 同じ数は同じ順位
+  if(k==='mg'){   // 1点売れた時の粗利。率は売値に対する割合
+    const l=place(I.filter(i=>margin(i)!=null).map(it=>({ it, n:margin(it) })).sort((a,b)=>b.n-a.n||b.n/(b.it.sell||1)-a.n/(a.it.sell||1)||String(a.it.code).localeCompare(b.it.code)).slice(0,50));
+    return hHead('ランキング','1点の粗利・上位50',tab)+l.map(({it,n,no})=>hRow(it,{ no, v:yen(n), sm:1, w:`${it.sell?Math.round(n/it.sell*100)+'%':'—'}・在庫 ${it.stock??'未'}` })).join('');
+  }
   if(k==='most'||k==='price'){ const f=k==='most'?'stock':'sell'; const l=place(I.filter(i=>i[f]>0).map(it=>({ it, n:it[f] })).sort((a,b)=>b.n-a.n||String(a.it.code).localeCompare(b.it.code)).slice(0,50)); return hHead('ランキング','上位50品目',tab)+l.map(({it,n,no})=>hRow(it,{ no, v:k==='price'?yen(n):n, sm:k==='price', w:k==='price'?`在庫 ${it.stock??'未'}`:`売 ${yen(it.sell)}` })).join(''); }
   const head=(n,extra='')=>hHead(rank?'ランキング':titles[k],n,tab+extra);
   if(!home.log) return head('')+(home.err?`<p class="hnote">記録を読み込めませんでした：${esc(home.err)}<button type="button" class="linkbtn" id="hretry">もう一度読み込む</button></p>`:hNote('読み込んでいます…'));
