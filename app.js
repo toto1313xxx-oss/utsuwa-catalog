@@ -716,13 +716,14 @@ const SHORT={ 'ロイヤルコペンハーゲン':'コペンハーゲン', 'リ�
 const keyHtml=(k,t,n,w)=>{ const on=k===home.sel||(k==='down'&&isRank(home.sel))||(k==='val'&&isVal(home.sel)); return `<button type="button" class="key" data-sel="${k}" aria-pressed="${on}"><span>${t}</span>${n===undefined?'':`<b class="num ${w&&n?'warn':n?'':'nil'}">${n}</b>`}</button>`; };
 function brandsNow(){ const has=new Set(state.items.map(i=>seriesById(i.series_id)?.brand_id)); return state.brands.filter(b=>b.name!==UNSORTED || has.has(b.id)); }   // ブランドを登録すると自動で増える
 function keysHtml(){ return `<div class="kg st">${HOME_ST.map(([k,t,n,w])=>keyHtml(k,t,n&&n(),w)).join('')}<button type="button" class="key kb" id="hcat"><span>写真棚</span></button></div>`; }
-// ヘッダーのブランド一覧。作り直すのは顔ぶれが変わった時だけ（横に送った位置を保つ）
+// ヘッダーのブランド一覧。作り直すのは顔ぶれが変わった時だけ
+// ブランド一覧の出し入れ。最後の状態を端末に覚える（初めは格納）
+function showBrands(on){ home.brands=on; document.getElementById('hbn').classList.toggle('off',!on); document.getElementById('hbt').setAttribute('aria-expanded',on); try{ localStorage.setItem('tw_brands',on?'1':'0'); }catch(e){} }
 function drawBrands(){
   const el=document.getElementById('hbn'); if(!el) return;
-  const cnt=new Map(); for(const i of state.items){ const b=seriesById(i.series_id)?.brand_id; cnt.set(b,(cnt.get(b)||0)+1); }
-  const L=[['all','すべて',state.items.length],...brandsNow().map(b=>['b'+b.id,shortB(b.name),cnt.get(b.id)||0])], sig=JSON.stringify(L);
-  if(el.dataset.sig!==sig){ el.dataset.sig=sig; el.innerHTML=L.map(([k,t,n])=>`<button type="button" data-sel="${k}">${esc(t)}<b class="num">${n}</b></button>`).join(''); }
-  el.querySelectorAll('button').forEach(b=>{ const on=b.dataset.sel===home.sel, was=b.getAttribute('aria-pressed')==='true'; b.setAttribute('aria-pressed',on); if(on&&!was) el.scrollLeft=b.offsetLeft-(el.clientWidth-b.offsetWidth)/2; });
+  const L=[['all','すべて'],...brandsNow().map(b=>['b'+b.id,shortB(b.name)])], sig=JSON.stringify(L);
+  if(el.dataset.sig!==sig){ el.dataset.sig=sig; el.innerHTML=L.map(([k,t])=>`<button type="button" data-sel="${k}">${esc(t)}</button>`).join(''); }
+  el.querySelectorAll('button').forEach(b=>{ const on=b.dataset.sel===home.sel; b.setAttribute('aria-pressed',on); });
 }
 // 端末の字体や文字の大きさの設定が違っても、キーの内側に必ず収める
 function fitKeys(){
@@ -734,12 +735,14 @@ function viewHome(){
   if(home.sel[0]==='b' && !state.brands.some(b=>'b'+b.id===home.sel)) home.sel='down';
   document.body.classList.remove('showtop');
   $app.innerHTML=`<div class="hm ${state.q?'find':''}" id="hm">
-  <header class="hmh"><div class="hmt"><svg class="fude" role="img" aria-label="伏見堂"><use href="#fushimido"/></svg><button id="man" class="manb">説明書</button><button id="menu" aria-label="メニュー">${ICON.menu}</button></div><div class="hmf"><label class="hms">${ICON.search}<input id="hq" type="search" enterkeyhint="search" placeholder="名前・番号・金額" value="${esc(state.q)}" autocomplete="off" aria-label="品目を検索"><button type="button" id="hqc" aria-label="検索をやめる" ${state.q?'':'hidden'}>×</button></label>
-    <button id="camq" class="key">${ICON.cam}<span>写真</span></button><button id="add" class="key">${ICON.plus}<span>登録</span></button></div><nav class="hbn ${CFG.brandWrap?'wrap':''}" id="hbn" aria-label="ブランド"></nav></header>
+  <header class="hmh"><div class="hmt"><svg class="fude" role="img" aria-label="伏見堂"><use href="#fushimido"/></svg><button id="hbt" class="manb hbt" aria-controls="hbn">ブランド<i aria-hidden="true"></i></button><button id="man" class="manb">説明書</button><button id="menu" aria-label="メニュー">${ICON.menu}</button></div><div class="hmf"><label class="hms">${ICON.search}<input id="hq" type="search" enterkeyhint="search" placeholder="名前・番号・金額" value="${esc(state.q)}" autocomplete="off" aria-label="品目を検索"><button type="button" id="hqc" aria-label="検索をやめる" ${state.q?'':'hidden'}>×</button></label>
+    <button id="camq" class="key">${ICON.cam}<span>写真</span></button><button id="add" class="key">${ICON.plus}<span>登録</span></button></div><nav class="hbn" id="hbn" aria-label="ブランド"></nav></header>
   <input type="file" id="camfile" accept="image/*" capture="environment" hidden>
   <input type="file" id="libfile" accept="image/*" hidden>
   <main class="hml" id="hml"></main>
   <nav class="hmk" id="hmk" aria-label="切り替え"></nav></div>`;
+  if(home.brands===undefined){ home.brands=false; try{ home.brands=localStorage.getItem('tw_brands')==='1'; }catch(e){} }
+  showBrands(home.brands); document.getElementById('hbt').onclick=()=>showBrands(!home.brands);
   document.getElementById('hbn').onclick=e=>{ const k=e.target.closest('button'); if(k) pickHome(k.dataset.sel); };
   const q=document.getElementById('hq'), qc=document.getElementById('hqc'), hm=document.getElementById('hm');
   const find=()=>{ const on=!!state.q.trim(); hm.classList.toggle('find',on); qc.hidden=!state.q; drawHome(true); };
@@ -1430,7 +1433,7 @@ function addMenu(){
 }
 // 取り扱い説明書。画面の動きを変えたら、ここも直す
 const MANUAL=[
-  ['品目を探す',['ホーム上の欄に、名前・番号・金額を入れます。','「写真」を押して器を撮ると、似ているシリーズを近い順に出します。違うこともあるので、写真を見比べてください。','ブランドから探す時は、検索欄の下のブランド名を押します。写真を並べて見る時は、右下の「写真棚」を押します。']],
+  ['品目を探す',['ホーム上の欄に、名前・番号・金額を入れます。','「写真」を押して器を撮ると、似ているシリーズを近い順に出します。違うこともあるので、写真を見比べてください。','ブランドから探す時は、上の「ブランド」を押して一覧を出し、ブランド名を押します。もう一度「ブランド」を押すと格納します。写真を並べて見る時は、右下の「写真棚」を押します。']],
   ['在庫を増やす・減らす',['品目ページの在庫の「＋」「−」を1回押すと、1つ変わります。押した時点で保存されます。','減らした数はすべて「販売数」、増やした数は「入荷数」に数えます。破損や数え間違いで減らした分も、販売数に入ります。']],
   ['品目を登録する',['ホームの「登録」→「品目を追加」を押します。','写真は、1 全体・2 図柄・3 刻印の順に撮ります。1枚目が一覧の表紙になります。','必須の欄はありません。分からない欄は空のまま保存でき、後から「要確認」で探せます。','管理番号は自動で付きます。','カップ＆ソーサーは「形・用途・寸法（任意）」に、ソーサーの直径も入れられます。']],
   ['カップの形（リー・ピオニーなど）',()=>shapesHtml()],
