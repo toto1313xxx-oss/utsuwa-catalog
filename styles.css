@@ -698,18 +698,22 @@ main.hml{flex:1;min-height:0;max-width:none;width:100%;margin:0;padding:0 0 var(
 .hbn button{flex:1 0 auto;height:34px;padding:0 7px;border:0;border-radius:7px;background:#DDE4F0;color:var(--navy);font-size:12.5px;font-weight:500;white-space:nowrap;touch-action:manipulation}
 .hbn [aria-pressed=true]{background:var(--gold2);font-weight:700}
 .hbn.off,.hm.find .hbn{display:none}
-.hmt .hsd{margin:0 4px 0 -11px}.hmt .hbt{display:flex;align-items:center;gap:7px}.hmt .hbt+.manb{margin-left:0}.hm.find .hbt{visibility:hidden}
-.hbt i{width:7px;height:7px;margin-top:-4px;border:solid var(--gold2);border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}.hbt[aria-expanded=true] i{margin-top:4px;transform:rotate(225deg)}
+.hmt .hsd{margin:0 5px 0 -8px}
 @media(max-height:620px){.hbn{margin-top:8px}.hbn button{height:32px}}
 @media(max-height:480px){.hbn{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.hbn button{flex:none}}
-/* 「ブランド」の釦：金の縁を、ゆっくり明るくなる淡い光で目立たせる。一覧を出している間は金で塗る */
-.hmt .hbt{position:relative;height:34px;padding:0 11px;border:1px solid var(--gold2);border-radius:17px;color:#F4E6C8;font-weight:600;box-shadow:0 0 8px rgba(232,200,130,.45)}
-.hbt::before{content:"";position:absolute;inset:-6px 0}
+/* 検索欄の下の2つの釦。「ブランド」は金の縁を、ゆっくり明るくなる淡い光で目立たせ、一覧を出している間は金で塗る */
+.hmg{display:flex;gap:10px;margin-top:11px}
+.hmg button{position:relative;flex:1;min-width:0;height:40px;padding:0 10px;border:1px solid rgba(216,190,138,.4);border-radius:20px;background:none;color:var(--gold2);font-size:14px;letter-spacing:.06em;white-space:nowrap;display:flex;align-items:center;justify-content:center;gap:7px;touch-action:manipulation}
+.hhm svg{flex:none;width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.5}
+.hhm:active{background:rgba(216,190,138,.18)}
+.hmg .hbt{border-color:var(--gold2);color:#F4E6C8;font-weight:600;box-shadow:0 0 8px rgba(232,200,130,.45)}
 .hbt::after{content:"";position:absolute;inset:-1px;border-radius:inherit;box-shadow:0 0 15px 2px rgba(240,212,150,.8);opacity:0;pointer-events:none;animation:hbt 3s ease-in-out infinite}
 @keyframes hbt{50%{opacity:1}}
-.hbt i{border-color:#F4E6C8}
-.hmt .hbt[aria-expanded=true]{background:var(--gold2);color:var(--navy)}.hbt[aria-expanded=true] i{border-color:var(--navy)}.hbt[aria-expanded=true]::after{animation:none}
-@media(max-height:620px){.hmt .hbt{height:30px}}
-@media(max-width:359px){.hmt .hbt{padding:0 9px;letter-spacing:.02em}}
+.hbt i{flex:none;width:7px;height:7px;margin-top:-4px;border:solid #F4E6C8;border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}
+.hmg .hbt[aria-expanded=true]{background:var(--gold2);color:var(--navy)}.hbt[aria-expanded=true] i{margin-top:4px;border-color:var(--navy);transform:rotate(225deg)}.hbt[aria-expanded=true]::after{animation:none}
+@media(max-height:620px){.hmg{margin-top:8px}.hmg button{height:36px}}
+@media(max-height:480px) and (max-width:559px){.hmg{display:none}}
+@media(max-height:480px) and (min-width:560px){.hmg{margin:0;order:1}.hmg button{flex:none;height:36px;font-size:13px}.hmh .hbn{order:2}}
 @media(prefers-reduced-motion:reduce){.hbt::after{animation:none;opacity:.6}}
+.hmt .hsd svg{width:30px;height:30px;stroke-width:1.5}
 .hmf{position:relative;z-index:1}   /* 光が検索欄にかからないように */

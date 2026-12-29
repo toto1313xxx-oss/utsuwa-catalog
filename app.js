@@ -717,7 +717,7 @@ const sideStart = () => { if(!WIDE.matches) return false; try{ return localStora
 WIDE.addEventListener?.('change',()=>showSide(sideStart()));
 addEventListener('keydown',e=>{ if(e.key==='Escape' && home.side && !WIDE.matches && !document.querySelector('.sheet-wrap')) showSide(false); });
 // ブランド一覧の出し入れ。最後の状態を端末に覚える（初めは格納）
-function showBrands(on){ home.brands=on; document.getElementById('hbn').classList.toggle('off',!on); document.getElementById('hbt').setAttribute('aria-expanded',on); try{ localStorage.setItem('tw_brands',on?'1':'0'); }catch(e){} }
+function showBrands(on){ home.brands=on; document.getElementById('hbn').classList.toggle('off',!on); document.getElementById('hbt').setAttribute('aria-expanded',on&&!state.q.trim()); try{ localStorage.setItem('tw_brands',on?'1':'0'); }catch(e){} }
 // ヘッダーのブランド一覧。作り直すのは顔ぶれが変わった時だけ
 function drawBrands(){
   const el=document.getElementById('hbn'); if(!el) return;
@@ -735,17 +735,20 @@ function viewHome(){
   if(home.sel[0]==='b' && !state.brands.some(b=>'b'+b.id===home.sel)) home.sel='down';
   document.body.classList.remove('showtop');
   $app.innerHTML=`<div class="hm ${state.q?'find':''}" id="hm">
-  <header class="hmh"><div class="hmt"><button id="hsd" class="hsd" aria-label="メニュー" aria-controls="hmk">${ICON.menu}</button><svg class="fude" role="img" aria-label="伏見堂"><use href="#fushimido"/></svg><button id="hbt" class="manb hbt" aria-controls="hbn">ブランド<i aria-hidden="true"></i></button><button id="man" class="manb">説明書</button></div><div class="hmf"><label class="hms">${ICON.search}<input id="hq" type="search" enterkeyhint="search" placeholder="名前・番号・金額" value="${esc(state.q)}" autocomplete="off" aria-label="品目を検索"><button type="button" id="hqc" aria-label="検索をやめる" ${state.q?'':'hidden'}>×</button></label>
-    <button id="camq" class="key">${ICON.cam}<span>写真</span></button><button id="add" class="key">${ICON.plus}<span>登録</span></button></div><nav class="hbn" id="hbn" aria-label="ブランド"></nav></header>
+  <header class="hmh"><div class="hmt"><button id="hsd" class="hsd" aria-label="メニュー" aria-controls="hmk">${ICON.menu}</button><svg class="fude" role="img" aria-label="伏見堂"><use href="#fushimido"/></svg><button id="man" class="manb">説明書</button></div><div class="hmf"><label class="hms">${ICON.search}<input id="hq" type="search" enterkeyhint="search" placeholder="名前・番号・金額" value="${esc(state.q)}" autocomplete="off" aria-label="品目を検索"><button type="button" id="hqc" aria-label="検索をやめる" ${state.q?'':'hidden'}>×</button></label>
+    <button id="camq" class="key">${ICON.cam}<span>写真</span></button><button id="add" class="key">${ICON.plus}<span>登録</span></button></div><div class="hmg"><button type="button" id="hbt" class="hbt" aria-controls="hbn">ブランド<i aria-hidden="true"></i></button><button type="button" id="hhm" class="hhm"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11.5 12 5l8 6.5M6.5 10v9h11v-9"/></svg>ホームに戻る</button></div><nav class="hbn" id="hbn" aria-label="ブランド"></nav></header>
   <input type="file" id="camfile" accept="image/*" capture="environment" hidden>
   <input type="file" id="libfile" accept="image/*" hidden>
   <div class="hmb"><nav class="hmk" id="hmk" aria-label="メニュー"></nav><div class="hmz" id="hmz"></div><main class="hml" id="hml"></main></div></div>`;
   showSide(sideStart()); document.getElementById('hsd').onclick=()=>showSide(!home.side,true); document.getElementById('hmz').onclick=()=>showSide(false);
   if(home.brands===undefined){ home.brands=false; try{ home.brands=localStorage.getItem('tw_brands')==='1'; }catch(e){} }
-  showBrands(home.brands); document.getElementById('hbt').onclick=()=>showBrands(!home.brands);
-  document.getElementById('hbn').onclick=e=>{ const k=e.target.closest('button'); if(k) pickHome(k.dataset.sel); };
+  showBrands(home.brands);
+  const clearQ=()=>{ if(state.q) document.getElementById('hqc').click(); };
+  document.getElementById('hbt').onclick=()=>{ const f=!!state.q.trim(); clearQ(); showBrands(f||!home.brands); };   // 検索中は一覧を隠しているので、押したら検索をやめて出す
+  document.getElementById('hhm').onclick=()=>{ clearQ(); if(!WIDE.matches) showSide(false); showBrands(false); home.days=30; pickHome('down'); };   // 開いた時の画面（販売数ランキング・30日）へ
+  document.getElementById('hbn').onclick=e=>{ const k=e.target.closest('button'); if(k){ clearQ(); pickHome(k.dataset.sel); } };
   const q=document.getElementById('hq'), qc=document.getElementById('hqc'), hm=document.getElementById('hm');
-  const find=()=>{ const on=!!state.q.trim(); hm.classList.toggle('find',on); qc.hidden=!state.q; drawHome(true); };
+  const find=()=>{ const on=!!state.q.trim(); hm.classList.toggle('find',on); qc.hidden=!state.q; document.getElementById('hbt').setAttribute('aria-expanded',home.brands&&!on); drawHome(true); };
   q.addEventListener('input',()=>{ state.q=q.value; find(); });
   q.addEventListener('keydown',e=>{ if(e.key==='Enter' && !e.isComposing) q.blur(); });
   qc.onclick=()=>{ state.q=''; q.value=''; find(); };
@@ -1425,7 +1428,7 @@ function addMenu(){
 }
 // 取り扱い説明書。画面の動きを変えたら、ここも直す
 const MANUAL=[
-  ['品目を探す',['ホーム上の欄に、名前・番号・金額を入れます。','「写真」を押して器を撮ると、似ているシリーズを近い順に出します。違うこともあるので、写真を見比べてください。','ブランドから探す時は、上の「ブランド」を押して一覧を出し、ブランド名を押します。もう一度「ブランド」を押すと格納します。写真を並べて見る時は、左上の「≡」のメニューから「写真棚」を押します。']],
+  ['品目を探す',['ホーム上の欄に、名前・番号・金額を入れます。','「写真」を押して器を撮ると、似ているシリーズを近い順に出します。違うこともあるので、写真を見比べてください。','ブランドから探す時は、検索欄の下の「ブランド」を押して一覧を出し、ブランド名を押します。もう一度「ブランド」を押すと格納します。「ホームに戻る」を押すと、検索やブランドの選択をやめて、最初の画面（販売数のランキング）に戻ります。写真を並べて見る時は、左上の「≡」のメニューから「写真棚」を押します。']],
   ['在庫を増やす・減らす',['品目ページの在庫の「＋」「−」を1回押すと、1つ変わります。押した時点で保存されます。','減らした数はすべて「販売数」、増やした数は「入荷数」に数えます。破損や数え間違いで減らした分も、販売数に入ります。']],
   ['品目を登録する',['ホームの「登録」→「品目を追加」を押します。','写真は、1 全体・2 図柄・3 刻印の順に撮ります。1枚目が一覧の表紙になります。','必須の欄はありません。分からない欄は空のまま保存でき、後から「要確認」で探せます。','管理番号は自動で付きます。','カップ＆ソーサーは「形・用途・寸法（任意）」に、ソーサーの直径も入れられます。']],
   ['カップの形（リー・ピオニーなど）',()=>shapesHtml()],
