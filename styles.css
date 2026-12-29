@@ -559,7 +559,7 @@ details.opt .field input,details.opt .field select,details.opt .field textarea{b
 button.notice.miss{width:100%;display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:44px;text-align:left;font:inherit;font-size:13px;color:#7A5212;cursor:pointer}
 .notice.miss span{flex:none;color:var(--navy);font-weight:600;text-decoration:underline;text-underline-offset:3px}
 
-/* ===== ホーム画面：上に一覧表、下に切り替えのキー ===== */
+/* ===== ホーム画面：左に出し入れするメニュー、右に一覧表 ===== */
 .bkh{color:var(--ivory);min-height:44px;padding-right:8px}.band .bar-title{color:var(--ivory);text-align:left}
 .hm{position:fixed;inset:0;display:flex;flex-direction:column;background:var(--paper);overflow:hidden}
 .hm button{font:inherit;color:inherit;cursor:pointer}
@@ -587,18 +587,23 @@ button.notice.miss{width:100%;display:flex;justify-content:space-between;align-i
 .hmf .key:active{box-shadow:inset 0 1px 3px rgba(74,56,20,.35)}
 .hmf .key>span{font-size:11px}
 .hmf .key svg{width:19px;height:19px;stroke:#80622F;fill:none;stroke-width:1.5}
-.hmk{flex:none;max-height:52vh;overflow-y:auto;scrollbar-width:none;background:#E9E2D3;border-top:1px solid #D3C8B1;padding:11px 12px calc(12px + var(--safe-b));display:flex;flex-direction:column;gap:12px}
-.kg{display:grid;gap:8px 7px}.st{grid-template-columns:repeat(4,minmax(0,1fr))}
-.kg .key{height:42px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;text-align:center}
-.st .key>span{font-size:12px}
-.st .key b{font-size:14px;line-height:1.1;font-weight:500;color:#80622F}
+.hmb{flex:1;min-height:0;display:flex;position:relative;overflow:hidden}
+.hmk{position:absolute;inset:0 auto 0 0;z-index:6;width:216px;box-sizing:border-box;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;background:#F1EBDF;border-right:1px solid #D3C8B1;padding:0 0 var(--safe-b);transition:transform .2s ease-out,visibility .2s}
+.hmk.off{transform:translateX(-100%);visibility:hidden}
+.hmz{position:absolute;inset:0;z-index:5;background:rgba(18,26,49,.42)}
+.kg{min-height:100%;display:flex;flex-direction:column}
+.kg .key{flex:1 0 42px;max-height:50px;padding:0 16px;display:flex;align-items:center;justify-content:space-between;gap:8px;border-radius:0;background:none;box-shadow:none;border-bottom:1px solid #DFD6C4}
+.kg .key:active{transform:none;box-shadow:none;background:#E5DCCA}
+.st .key>span{font-size:14.5px}
+.st .key b{font-size:15px;font-weight:500;color:#80622F}
 .st .key b.warn{color:#A8321F}.st .key b.nil{color:#6F7284}
-/* ブランド：染付の淡い藍 */
-.kg .key[aria-pressed=true]{transform:translateY(2px);background:var(--navy);box-shadow:inset 0 2px 5px rgba(0,0,0,.55),0 .5px 0 #fff}
+.kg .key[aria-pressed=true]{background:var(--navy)}
 .kg .key[aria-pressed=true]>span{color:#F4E6C8}.kg .key[aria-pressed=true] b{color:var(--gold2)}
+@media(min-width:700px){.hmk{position:static;flex:none}.hmk.off{display:none}.hmz{display:none}}
+@media(prefers-reduced-motion:reduce){.hmk{transition:none}}
 @media(prefers-reduced-motion:reduce){.key{transition:none}}
 
-main.hml{flex:1;min-height:0;max-width:none;width:100%;margin:0;padding:0;background:var(--paper);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none}
+main.hml{flex:1;min-height:0;max-width:none;width:100%;margin:0;padding:0 0 var(--safe-b);background:var(--paper);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none}
 .hml::-webkit-scrollbar,.hmk::-webkit-scrollbar{display:none}
 .hhd{display:flex;align-items:center;gap:8px;min-height:46px;padding:0 14px;border-bottom:1px solid var(--line)}
 .hhd h1{margin:0;min-width:0;font-family:var(--serif);font-size:18px;font-weight:600;color:var(--navy);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -630,11 +635,11 @@ main.hml{flex:1;min-height:0;max-width:none;width:100%;margin:0;padding:0;backgr
 .hrow .vl b{display:block;font-size:19px;font-weight:500;white-space:nowrap}.hrow .vl b.sm{font-size:15px}
 .hrow .vl small{font-size:11.5px;color:#5B6072;white-space:nowrap}
 .linkbtn{display:block;min-height:44px;border:0;background:none;padding:0;text-decoration:underline;text-underline-offset:3px}
-.hm.find .hmk{display:none}
-@media(max-width:359px){.hcol,.hrow.tb{grid-template-columns:36px minmax(0,1fr) 52px 54px 24px;column-gap:6px}.hcol,.hrow{padding:0 10px}.hrow .ph{width:36px;height:36px}.hrow .bu,.hrow .se{font-size:12px}.kg{gap:7px 5px}.hmk{padding-left:8px;padding-right:8px}.st .key>span{font-size:10.5px}.hmh{padding-left:10px;padding-right:10px}.hmf .key{width:46px}}
-@media(max-height:620px){.hmt{height:36px}.hmt button{height:36px}.hmt .fude{height:23px}.kg .key{height:40px}}
-@media(max-height:480px){.hmt{display:none}.hmh{padding-top:8px;padding-bottom:9px}}
-@media(min-width:700px){.st{grid-template-columns:repeat(6,minmax(0,1fr))}.hcol,.hrow.tb{grid-template-columns:42px minmax(0,1fr) 90px 90px 50px}}
+@media(max-width:359px){.hcol,.hrow.tb{grid-template-columns:36px minmax(0,1fr) 52px 54px 24px;column-gap:6px}.hcol,.hrow{padding:0 10px}.hrow .ph{width:36px;height:36px}.hrow .bu,.hrow .se{font-size:12px}.hmh{padding-left:10px;padding-right:10px}.hmf .key{width:46px}}
+@media(max-height:620px){.hmt{height:36px}.hmt button{height:36px}.hmt .fude{height:23px}.kg .key{flex-basis:40px}}
+@media(max-height:480px) and (max-width:559px){.hmt{display:none}.hmh{padding-top:8px;padding-bottom:9px}}
+@media(max-height:480px) and (min-width:560px){.hmh{display:flex;flex-wrap:wrap;align-items:center;gap:0 14px;padding-top:6px;padding-bottom:7px}.hmt{height:44px}.hmt .fude{display:none}.hmf{flex:1}.hmh .hbn{flex:1 0 100%;min-width:0}}
+@media(min-width:700px){.hcol,.hrow.tb{grid-template-columns:42px minmax(0,1fr) 90px 90px 50px}}
 
 .hrow .num.lg{font-size:11.5px;letter-spacing:-.02em}.hrow .num.xl{font-size:10px;letter-spacing:-.03em}
 @media(max-width:359px){.hrow .num.lg{font-size:10.5px}.hrow .num.xl{font-size:9px}}
@@ -667,7 +672,6 @@ main.hml{flex:1;min-height:0;max-width:none;width:100%;margin:0;padding:0;backgr
 @media(max-width:359px){.hbr{padding:0 10px;grid-template-columns:minmax(0,1fr) 30px 80px 40px;font-size:13px}.mng div{padding:9px 10px}.mng dd{font-size:16px}}
 .hbr .lg{font-size:12px;letter-spacing:-.02em}
 @media(max-width:359px){.hbr .lg{font-size:11px;letter-spacing:-.04em}}
-@media(max-height:620px){.hmk{padding-top:8px;padding-bottom:calc(9px + var(--safe-b));gap:9px}.kg{gap:6px 5px}}
 
 /* ブランド：普段は1つのキー。押すと、キーのすぐ上に開く */
 
@@ -703,8 +707,7 @@ main.hml{flex:1;min-height:0;max-width:none;width:100%;margin:0;padding:0;backgr
 .hbn button{flex:1 0 auto;height:34px;padding:0 7px;border:0;border-radius:7px;background:#DDE4F0;color:var(--navy);font-size:12.5px;font-weight:500;white-space:nowrap;touch-action:manipulation}
 .hbn [aria-pressed=true]{background:var(--gold2);font-weight:700}
 .hbn.off,.hm.find .hbn{display:none}
-.hmt .hbt{display:flex;align-items:center;gap:7px}.hmt .hbt+.manb{margin-left:0}.hm.find .hbt{visibility:hidden}
+.hmt .hsd{margin:0 4px 0 -11px}.hmt .hbt{display:flex;align-items:center;gap:7px}.hmt .hbt+.manb{margin-left:0}.hm.find .hbt{visibility:hidden}
 .hbt i{width:7px;height:7px;margin-top:-4px;border:solid var(--gold2);border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}.hbt[aria-expanded=true] i{margin-top:4px;transform:rotate(225deg)}
 @media(max-height:620px){.hbn{margin-top:8px}.hbn button{height:32px}}
-/* 横向きの低い画面は上の段（「ブランド」の釦）が消えるので、一覧を横に送る1段で出しておく */
-@media(max-height:480px){.hbn,.hbn.off{display:flex;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.hbn button{flex:none}}
+@media(max-height:480px){.hbn{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.hbn button{flex:none}}
