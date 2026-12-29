@@ -432,20 +432,7 @@ function readNum(fd, name, label, int){
   if(!(int?/^\d{1,9}$/:/^(\d+\.?\d*|\.\d+)$/).test(v)) throw Object.assign(new Error(`${label}は数字1つで入れてください（今の入力：${fd.get(name)}）`),{ field:name });
   return +v; }
 const NUM_LABEL={dia:'口径・直径',h:'高さ',cap:'容量',w:'幅',d:'奥行',saucer:'ソーサーの直径'};
-// 状態ランク（A・B・C）ごとの買値・売値。info.ranks に { A:{buy,sell}, … } で持つ。在庫金額・粗利・並べ替えは基本の買値・売値で数え、ランキングだけは状態Aで比べる
-const GRADES=['A','B','C'];
-const rankOf = (it,k) => { const r=iInfo(it).ranks?.[k]; return { buy:r?.buy??null, sell:r?.sell??null }; };
-const ranksOf = it => GRADES.map(k=>({ k, ...rankOf(it,k) })).filter(r=>r.buy!=null||r.sell!=null);
-const rankA = it => { const a=rankOf(it,'A'); return a.buy==null&&a.sell==null ? { buy:it.buy, sell:it.sell } : a; };   // 状態Aの値段が無い品は基本の値段
-function rankFields(it){
-  const n=(k,f,l)=>`<div class="field">${U('円',`<input name="r_${k}_${f}" type="number" inputmode="numeric" min="0" max="999999999" step="1" value="${rankOf(it,k)[f]??''}" placeholder="未" aria-label="ランク${k}の${l}">`)}</div>`;
-  return `<div class="ranks"><div class="rk-h" aria-hidden="true"><span>状態</span><span>買値</span><span>売値</span></div>${GRADES.map(k=>`<div class="rk"><b class="rkb">${k}</b>${n(k,'buy','買値')}${n(k,'sell','売値')}</div>`).join('')}</div>
-    <p class="hint">状態ランクごとの値段です。使うランクだけ入れてください。上の買値・売値が両方とも空欄なら、入力した中で一番上のランクの値段が入ります。</p>`; }
-function rankCard(it){ const l=ranksOf(it); if(!l.length) return '';
-  return `<table class="rktable num"><thead><tr><th scope="col">状態</th><th scope="col">買値</th><th scope="col">売値</th><th scope="col">粗利</th></tr></thead><tbody>${l.map(r=>`<tr><th scope="row"><b class="rkb">${r.k}</b></th><td>${yen(r.buy)}</td><td>${yen(r.sell)}</td><td>${yen(margin(r))}</td></tr>`).join('')}</tbody></table>`; }
 function readItemInfo(fd, base){ const o={...iInfo(base)};
-  const rk={}; for(const k of GRADES){ const [buy,sell]=['buy','sell'].map(f=>{ const v=fd.get(`r_${k}_${f}`); return v==null||v===''?null:+v; }); if(buy!=null||sell!=null) rk[k]={ buy, sell }; }
-  if(Object.keys(rk).length) o.ranks=rk; else delete o.ranks;
   for(const k of ['dia','h','cap','w','d','saucer']){ const v=readNum(fd,'i_'+k,NUM_LABEL[k]); if(v==='') delete o[k]; else o[k]=v; }
   for(const k of ['qty','shape','use']){ const v=String(fd.get('i_'+k)||'').trim(); if(v) o[k]=v; else delete o[k]; }
   return o; }
@@ -490,7 +477,7 @@ function kindsOf(it){
   return [...new Set(k)];
 }
 const inBrand = s => state.brand===0 || s.brand_id===state.brand;
-function itemHay(it){ const s=seriesById(it.series_id), b=brandById(s?.brand_id), si=sInfo(s); return norm([s?.name,b?.name,bInfo(b).en,si.en,si.code,s?.description,it.category,it.spec,it.code,it.memo,it.color,iInfo(it).shape,iInfo(it).use,it.buy,it.sell,...ranksOf(it).flatMap(r=>[r.buy,r.sell])].join(' ')); }
+function itemHay(it){ const s=seriesById(it.series_id), b=brandById(s?.brand_id), si=sInfo(s); return norm([s?.name,b?.name,bInfo(b).en,si.en,si.code,s?.description,it.category,it.spec,it.code,it.memo,it.color,iInfo(it).shape,iInfo(it).use,it.buy,it.sell].join(' ')); }
 // 見分け：シリーズ・品目・仕様・色・メモがすべて同じ品目（文字だけでは区別できない）
 function dupIds(items){ const g=new Map(); for(const i of items){ const k=JSON.stringify([i.series_id,i.category,i.spec,i.color,i.memo]); g.has(k)?g.get(k).push(i.id):g.set(k,[i.id]); } return new Set([...g.values()].filter(v=>v.length>1).flat()); }
 const FLAGS=['onlyStock','onlyZero','onlyCheck','onlyNoPhoto','onlyDup'];
@@ -684,8 +671,8 @@ function settle(log){
 const signed = n => (n>0?'＋':n<0?'−':'')+Math.abs(n);
 const itemById = id => state.items.find(i=>i.id===id);
 let hMap=new Map(); const hItem = id => hMap.get(id);   // ホームの一覧用。描くたびに作り直す
-const home={ sel:'down', open:false, days:30, dead:60, raw:null, log:null, pr:undefined, prErr:'', err:'', top:0 };   // log：まとめた後の記録（新しい順）
-const RANKS=[['down','販売数'],['up','入荷数'],['most','在庫数'],['price','売値'],['mg','粗利率']], isRank = k => RANKS.some(r=>r[0]===k);
+const home={ sel:'down', days:30, dead:60, raw:null, log:null, pr:undefined, prErr:'', err:'', top:0 };   // log：まとめた後の記録（新しい順）
+const RANKS=[['down','販売数'],['up','入荷数'],['most','在庫数']], isRank = k => RANKS.some(r=>r[0]===k);
 const DEADS=[60,90,180];
 const VALS=[['val','ブランド別'],['vali','金額の大きい品']], isVal = k => k==='val'||k==='vali';
 // 在庫金額：買値・売値・在庫がそろった品だけで計算する。skip は数えられない品の数
@@ -727,22 +714,19 @@ const HOME_ST=[   // 下のキー：[印, 名前, 件数, 目立たせる]
   ['noph','写真なし',()=>state.items.filter(i=>!i.photos?.length).length]];
 const SHORT={ 'ロイヤルコペンハーゲン':'コペンハーゲン', 'リチャードジノリ':'ジノリ' }, shortB=n=>SHORT[n]||n;
 const keyHtml=(k,t,n,w)=>{ const on=k===home.sel||(k==='down'&&isRank(home.sel))||(k==='val'&&isVal(home.sel)); return `<button type="button" class="key" data-sel="${k}" aria-pressed="${on}"><span>${t}</span>${n===undefined?'':`<b class="num ${w&&n?'warn':n?'':'nil'}">${n}</b>`}</button>`; };
-const isBrandSel = () => home.sel==='all'||/^b\d/.test(home.sel);
 function brandsNow(){ const has=new Set(state.items.map(i=>seriesById(i.series_id)?.brand_id)); return state.brands.filter(b=>b.name!==UNSORTED || has.has(b.id)); }   // ブランドを登録すると自動で増える
-function keysHtml(){
-  const B=brandsNow(), on=isBrandSel(), cur=home.sel==='all' ? 'すべて' : on ? shortB(brandById(+home.sel.slice(1))?.name||'') : B.length;
-  return `<div class="kg st">${HOME_ST.map(([k,t,n,w])=>keyHtml(k,t,n&&n(),w)).join('')}<button type="button" class="key kb" id="hbrand" aria-haspopup="true" aria-controls="hmp" aria-expanded="${home.open}" aria-pressed="${on}"><span>ブランド</span><b class="num">${esc(cur)}</b></button></div>`;
-}
-function brandPanel(){
-  const el=document.getElementById('hmp'), z=document.getElementById('hmz'), k=document.getElementById('hbrand'); if(!el) return;
-  k?.setAttribute('aria-expanded',home.open); el.hidden=z.hidden=!home.open; if(!home.open){ el.innerHTML=''; return; }
+function keysHtml(){ return `<div class="kg st">${HOME_ST.map(([k,t,n,w])=>keyHtml(k,t,n&&n(),w)).join('')}<button type="button" class="key kb" id="hcat"><span>写真棚</span></button></div>`; }
+// ヘッダーのブランド一覧。作り直すのは顔ぶれが変わった時だけ（横に送った位置を保つ）
+function drawBrands(){
+  const el=document.getElementById('hbn'); if(!el) return;
   const cnt=new Map(); for(const i of state.items){ const b=seriesById(i.series_id)?.brand_id; cnt.set(b,(cnt.get(b)||0)+1); }
-  el.innerHTML=`<div class="kg br">${keyHtml('all','すべて',state.items.length)}${brandsNow().map(x=>keyHtml('b'+x.id,esc(shortB(x.name)),cnt.get(x.id)||0)).join('')}<button type="button" class="key" id="hcat"><span>写真棚</span></button></div>`; fitKeys();
+  const L=[['all','すべて',state.items.length],...brandsNow().map(b=>['b'+b.id,shortB(b.name),cnt.get(b.id)||0])], sig=JSON.stringify(L);
+  if(el.dataset.sig!==sig){ el.dataset.sig=sig; el.innerHTML=L.map(([k,t,n])=>`<button type="button" data-sel="${k}">${esc(t)}<b class="num">${n}</b></button>`).join(''); }
+  el.querySelectorAll('button').forEach(b=>{ const on=b.dataset.sel===home.sel, was=b.getAttribute('aria-pressed')==='true'; b.setAttribute('aria-pressed',on); if(on&&!was) el.scrollLeft=b.offsetLeft-(el.clientWidth-b.offsetWidth)/2; });
 }
-function openBrands(on){ home.open=on; brandPanel(); if(!on) document.getElementById('hbrand')?.focus({ preventScroll:true }); }
 // 端末の字体や文字の大きさの設定が違っても、キーの内側に必ず収める
 function fitKeys(){
-  document.querySelectorAll('.hm .key>span,.kb>b').forEach(e=>{ e.style.fontSize=''; const room=e.parentElement.clientWidth-8, w=e.getBoundingClientRect().width; if(w>room) e.style.fontSize=(parseFloat(getComputedStyle(e).fontSize)*room/w-.05).toFixed(2)+'px'; });
+  document.querySelectorAll('.hm .key>span').forEach(e=>{ e.style.fontSize=''; const room=e.parentElement.clientWidth-8, w=e.getBoundingClientRect().width; if(w>room) e.style.fontSize=(parseFloat(getComputedStyle(e).fontSize)*room/w-.05).toFixed(2)+'px'; });
 }
 addEventListener('resize',()=>fitKeys()); document.fonts?.ready.then(()=>fitKeys()); document.fonts?.addEventListener?.('loadingdone',()=>fitKeys());
 function viewHome(){
@@ -751,16 +735,12 @@ function viewHome(){
   document.body.classList.remove('showtop');
   $app.innerHTML=`<div class="hm ${state.q?'find':''}" id="hm">
   <header class="hmh"><div class="hmt"><svg class="fude" role="img" aria-label="伏見堂"><use href="#fushimido"/></svg><button id="man" class="manb">説明書</button><button id="menu" aria-label="メニュー">${ICON.menu}</button></div><div class="hmf"><label class="hms">${ICON.search}<input id="hq" type="search" enterkeyhint="search" placeholder="名前・番号・金額" value="${esc(state.q)}" autocomplete="off" aria-label="品目を検索"><button type="button" id="hqc" aria-label="検索をやめる" ${state.q?'':'hidden'}>×</button></label>
-    <button id="camq" class="key">${ICON.cam}<span>写真</span></button><button id="add" class="key">${ICON.plus}<span>登録</span></button></div></header>
+    <button id="camq" class="key">${ICON.cam}<span>写真</span></button><button id="add" class="key">${ICON.plus}<span>登録</span></button></div><nav class="hbn ${CFG.brandWrap?'wrap':''}" id="hbn" aria-label="ブランド"></nav></header>
   <input type="file" id="camfile" accept="image/*" capture="environment" hidden>
   <input type="file" id="libfile" accept="image/*" hidden>
   <main class="hml" id="hml"></main>
-  <div class="hmz" id="hmz" hidden></div>
-  <div class="hmd"><nav class="hmp" id="hmp" aria-label="ブランド" hidden></nav><nav class="hmk" id="hmk" aria-label="切り替え"></nav></div></div>`;
-  home.open=false;
-  document.getElementById('hmz').onclick=()=>openBrands(false);
-  document.getElementById('hmp').onclick=e=>{ const k=e.target.closest('.key'); if(!k) return; if(k.id==='hcat'){ state.brand=/^b\d/.test(home.sel) ? +home.sel.slice(1) : 0; go('/c'); return; } home.open=false; pickHome(k.dataset.sel); document.getElementById('hbrand')?.focus({ preventScroll:true }); };
-  document.getElementById('hm').onkeydown=e=>{ if(e.key==='Escape' && home.open) openBrands(false); };
+  <nav class="hmk" id="hmk" aria-label="切り替え"></nav></div>`;
+  document.getElementById('hbn').onclick=e=>{ const k=e.target.closest('button'); if(k) pickHome(k.dataset.sel); };
   const q=document.getElementById('hq'), qc=document.getElementById('hqc'), hm=document.getElementById('hm');
   const find=()=>{ const on=!!state.q.trim(); hm.classList.toggle('find',on); qc.hidden=!state.q; drawHome(true); };
   q.addEventListener('input',()=>{ state.q=q.value; find(); });
@@ -781,11 +761,11 @@ function drawKeys(el){
   const t=document.createElement('template'); t.innerHTML=keysHtml(); const a=[...el.querySelectorAll('.key')], b=[...t.content.querySelectorAll('.key')];
   if(a.length && a.length===b.length && a.every((x,i)=>x.id===b[i].id && x.dataset.sel===b[i].dataset.sel)) return a.forEach((x,i)=>{ x.setAttribute('aria-pressed',b[i].getAttribute('aria-pressed')); const n=x.querySelector('b'), m=b[i].querySelector('b'); if(n&&m){ n.textContent=m.textContent; n.className=m.className; } }), fitKeys();
   el.replaceChildren(t.content); fitKeys();
-  el.onclick=e=>{ const k=e.target.closest('.key'); if(!k) return; if(k.id==='hbrand') openBrands(!home.open); else { home.open=false; pickHome(k.dataset.sel); } };
+  el.onclick=e=>{ const k=e.target.closest('.key'); if(!k) return; if(k.id==='hcat'){ state.brand=/^b\d/.test(home.sel) ? +home.sel.slice(1) : 0; go('/c'); } else pickHome(k.dataset.sel); };
 }
 function drawHome(reset){
   const keys=document.getElementById('hmk'), main=document.getElementById('hml'); if(!main) return; hMap=new Map(state.items.map(i=>[i.id,i]));
-  drawKeys(keys); brandPanel(); main.innerHTML=state.q.trim() ? homeFind() : homeList();
+  drawKeys(keys); drawBrands(); main.innerHTML=state.q.trim() ? homeFind() : homeList();
   if(reset) main.scrollTop=0;
   main.querySelectorAll('[data-sel]').forEach(b=>b.onclick=()=>pickHome(b.dataset.sel));
   main.querySelectorAll('[data-dead]').forEach(b=>b.onclick=()=>{ home.dead=+b.dataset.dead; home.top=0; drawHome(true); });
@@ -839,11 +819,7 @@ function homeList(){
   // ここから在庫の記録を使う
   const rank=isRank(k), titles={ mov:'動いた品', dead:'デッド在庫', low:'補充の候補' }, tab=rank?tabs('sel',RANKS,k):k==='dead'?tabs('dead',DEADS.map(d=>[d,`${d}日`]),home.dead):'';
   const place=list=>{ let no=0, prev; return list.map((x,j)=>{ if(x.n!==prev){ no=j+1; prev=x.n; } return { ...x, no }; }); };   // 同じ数は同じ順位
-  if(k==='mg'){   // 粗利率＝粗利÷売値。小数1桁まで同じなら同じ順位で、粗利の大きい方を先に出す
-    const l=place(I.map(it=>({ it, p:rankA(it) })).filter(x=>margin(x.p)!=null && x.p.sell>0).map(x=>({ ...x, n:Math.round(margin(x.p)/x.p.sell*1000)/10 })).sort((a,b)=>b.n-a.n||margin(b.p)-margin(a.p)||String(a.it.code).localeCompare(b.it.code)).slice(0,50));
-    return hHead('ランキング','上位50品目・状態A',tab)+l.map(({it,p,n,no})=>hRow(it,{ no, v:`${n.toFixed(1)}%`, sm:1, w:`粗利 ${yen(margin(p))}・在庫 ${it.stock??'未'}` })).join('');
-  }
-  if(k==='most'||k==='price'){ const f=k==='most'?(i=>i.stock):(i=>rankA(i).sell); const l=place(I.filter(i=>f(i)>0).map(it=>({ it, n:f(it) })).sort((a,b)=>b.n-a.n||String(a.it.code).localeCompare(b.it.code)).slice(0,50)); return hHead('ランキング',`上位50品目${k==='price'?'・状態A':''}`,tab)+l.map(({it,n,no})=>hRow(it,{ no, v:k==='price'?yen(n):n, sm:k==='price', w:k==='price'?`在庫 ${it.stock??'未'}`:`売 ${yen(it.sell)}` })).join(''); }
+  if(k==='most'){ const l=place(I.filter(i=>i.stock>0).map(it=>({ it, n:it.stock })).sort((a,b)=>b.n-a.n||String(a.it.code).localeCompare(b.it.code)).slice(0,50)); return hHead('ランキング','上位50品目',tab)+l.map(({it,n,no})=>hRow(it,{ no, v:n, w:`売 ${yen(it.sell)}` })).join(''); }
   const head=(n,extra='')=>hHead(rank?'ランキング':titles[k],n,tab+extra);
   if(!home.log) return head('')+(home.err?`<p class="hnote">記録を読み込めませんでした：${esc(home.err)}<button type="button" class="linkbtn" id="hretry">もう一度読み込む</button></p>`:hNote('読み込んでいます…'));
   if(k==='dead'){
@@ -1130,7 +1106,6 @@ function viewItem(id){
       <div class="sell"><i>売値</i><b>${yen(it.sell)}</b></div>
       <div class="wide"><i>粗利</i><b>${yen(mg)}<small style="font-size:12px;color:var(--mute);font-weight:500">　${rate}</small></b></div>
     </div>
-    ${rankCard(it)}
     <div class="stockcard"><i>在庫</i>${stepHtml(it,true)}</div>
     <dl class="mng num" id="mng"></dl>
     <section class="sgraph" id="sgraph"><div class="sgh"><h3>在庫の動き</h3></div><p class="sgn">読み込み中…</p></section>
@@ -1243,12 +1218,11 @@ async function editItem(idq){
       <div class="field"><label>売値</label>${U('円',`<input name="sell" type="number" inputmode="numeric" min="0" max="999999999" step="1" value="${esc(it.sell)}" placeholder="未">`)}</div>
       <div class="field"><label>在庫</label>${U('個',`<input name="stock" type="number" inputmode="numeric" min="0" max="999999" step="1" value="${it.stock??''}" placeholder="未">`)}</div>
     </div>
-    ${hasItemInfo()?rankFields(it):''}
     <div class="two">
       <div class="field"><label>色${it.color_est?'（写真から推定）':''}</label><select name="color"><option value="">未設定</option>${COLORS.map(([c])=>`<option ${it.color===c?'selected':''}>${c}</option>`).join('')}</select></div>
       <div class="field"><label>メモ</label><input name="memo" value="${esc(it.memo)}" placeholder="共箱 など"></div>
     </div>
-    ${hasItemInfo()?`<details class="opt" ${Object.keys(iInfo(it)).some(k=>k!=='ranks')?'open':''}><summary>形・用途・寸法（任意）</summary><div class="opt-b">
+    ${hasItemInfo()?`<details class="opt" ${Object.keys(iInfo(it)).length?'open':''}><summary>形・用途・寸法（任意）</summary><div class="opt-b">
       ${itemInfoFields(it)}
     </div></details>`:''}
     <div class="two">
@@ -1290,11 +1264,11 @@ async function editItem(idq){
   form.onsubmit=async e=>{
     e.preventDefault(); if(up.busy()) return toast('写真を読み込み中です。少しお待ちください');
     const fd=new FormData(form), sv=document.getElementById('sv');
-    if(isNew && !it.photos.length && !['category','spec','buy','sell','memo','needs_check','code','color',...GRADES.flatMap(k=>[`r_${k}_buy`,`r_${k}_sell`])].some(k=>String(fd.get(k)||'').trim())) return toast('まだ何も入力されていません。写真だけでも保存できます');
+    if(isNew && !it.photos.length && !['category','spec','buy','sell','memo','needs_check','code','color'].some(k=>String(fd.get(k)||'').trim())) return toast('まだ何も入力されていません。写真だけでも保存できます');
     try{
       Object.assign(it, { series_id:fd.get('series_id'), category:fd.get('category').trim(), spec:fd.get('spec').trim(), buy: fd.get('buy')===''?null:+fd.get('buy'), sell: fd.get('sell')===''?null:+fd.get('sell'),
         stock: fd.get('stock')==='' ? null : Math.max(0,+fd.get('stock')), memo:fd.get('memo').trim(), needs_check:fd.get('needs_check').trim(), code:fd.get('code').trim(), color_est: (fd.get('color')===base.color ? !!base.color_est : false), color:fd.get('color') });
-      if(hasItemInfo()){ it.info=readItemInfo(fd, base); const top=ranksOf(it)[0]; if(top && it.buy==null && it.sell==null){ it.buy=top.buy; it.sell=top.sell; } }
+      if(hasItemInfo()) it.info=readItemInfo(fd, base);
     }catch(err){ toast(err.message); showField(form, err.field); return; }
     sv.disabled=true;
     try{
@@ -1456,14 +1430,13 @@ function addMenu(){
 }
 // 取り扱い説明書。画面の動きを変えたら、ここも直す
 const MANUAL=[
-  ['品目を探す',['ホーム上の欄に、名前・番号・金額を入れます。','「写真」を押して器を撮ると、似ているシリーズを近い順に出します。違うこともあるので、写真を見比べてください。','ブランドから探す時は、右下の「ブランド」を押します。']],
+  ['品目を探す',['ホーム上の欄に、名前・番号・金額を入れます。','「写真」を押して器を撮ると、似ているシリーズを近い順に出します。違うこともあるので、写真を見比べてください。','ブランドから探す時は、検索欄の下のブランド名を押します。写真を並べて見る時は、右下の「写真棚」を押します。']],
   ['在庫を増やす・減らす',['品目ページの在庫の「＋」「−」を1回押すと、1つ変わります。押した時点で保存されます。','減らした数はすべて「販売数」、増やした数は「入荷数」に数えます。破損や数え間違いで減らした分も、販売数に入ります。']],
   ['品目を登録する',['ホームの「登録」→「品目を追加」を押します。','写真は、1 全体・2 図柄・3 刻印の順に撮ります。1枚目が一覧の表紙になります。','必須の欄はありません。分からない欄は空のまま保存でき、後から「要確認」で探せます。','管理番号は自動で付きます。','カップ＆ソーサーは「形・用途・寸法（任意）」に、ソーサーの直径も入れられます。']],
   ['カップの形（リー・ピオニーなど）',()=>shapesHtml()],
-  ['状態A・B・Cの値段',['編集画面で、状態ごとに買値と売値を入れます。使う状態だけで構いません。','在庫は状態別に分かれません。在庫金額は、基本の買値・売値で計算します。','ランキングの「売値」「粗利率」は状態Aで並びます。Aの値段がない品は、基本の値段を使います。','基本の買値・売値が両方とも空欄なら、保存した時に一番上の状態の値段が入ります。']],
   ['直す・消す',['品目ページ右上の鉛筆を押すと、編集できます。直したら「保存」を押してください。','削除は編集画面の一番下です。消すと元に戻せません。']],
   ['出品文を作る',['品目ページの「出品用の説明文」を開きます。','実物を見て、商品の状態・裏印・付属品を選ぶと、説明文をコピーできます。','店舗共通の文は、メニューの「出品文の定型文」で決めます。']],
-  ['ホームの下のキー',[['ランキング','販売数・入荷数・在庫数・売値・粗利率の上位50品目。販売数と入荷数は、7日・30日・90日・150日で切り替えられます'],['動いた品','この30日に在庫が増減した品'],['デッド在庫',`${DEADS[0]}日以上、在庫が動いていない品`],['在庫金額','買値と売値の合計。空欄のある品は入りません'],['補充の候補','この30日で2点以上売れ、残りが販売数以下の品'],['今日の登録','今日登録した品'],['在庫なし','在庫が0の品'],['要確認','空欄がある品と、要確認のメモがある品'],['値段の変更','この30日に基本の値段を変えた品。状態A・B・Cの値段は記録しません'],['見分け','入力内容が同じで、区別がつかない品'],['写真なし','写真が付いていない品']]],
+  ['ホームの下のキー',[['ランキング','販売数・入荷数・在庫数の上位50品目。販売数と入荷数は、7日・30日・90日・150日で切り替えられます'],['動いた品','この30日に在庫が増減した品'],['デッド在庫',`${DEADS[0]}日以上、在庫が動いていない品`],['在庫金額','買値と売値の合計。空欄のある品は入りません'],['補充の候補','この30日で2点以上売れ、残りが販売数以下の品'],['今日の登録','今日登録した品'],['在庫なし','在庫が0の品'],['要確認','空欄がある品と、要確認のメモがある品'],['値段の変更','この30日に基本の値段を変えた品'],['見分け','入力内容が同じで、区別がつかない品'],['写真なし','写真が付いていない品'],['写真棚','シリーズの写真が並ぶカタログ。ブランドを選んでいれば、そのブランドから開きます']]],
   ['控えを取る',['メニューの「データを書き出す（控え）」で保存します。「全データ」は控え用、「CSV」は表計算用です。','写真の画像は入りません。']],
   ['困った時',[['新しい画面にならない','アプリを一度閉じて、開き直します'],['ほかの端末の変更が出ない','メニューの「最新の状態にする」を押します'],['合言葉を聞かれた','店の合言葉を入れます']]]];
 // カップの形：[ブランド, 形, 用途, 見た目, 例の写真]。見た目は店の写真で確かめたもの、名前と用途の出典は docs/description-sources.md。写真が空なら、その形を登録した品の写真を使う
@@ -1514,9 +1487,9 @@ function menu(){
 const csvCell = v => { let t=String(v??''); if(typeof v==='string' && /^[=+\-@\t\r]/.test(t)) t="'"+t; return /[",\r\n]/.test(t) ? '"'+t.replace(/"/g,'""')+'"' : t; };
 function toCsv(d){
   const S=new Map(d.series.map(s=>[s.id,s])), B=new Map(d.brands.map(b=>[b.id,b]));
-  const rows=[['管理番号','ブランド','シリーズ','品目','仕様','色','買値','売値','在庫','メモ','要確認','写真',...GRADES.flatMap(k=>[`買値${k}`,`売値${k}`])]];
+  const rows=[['管理番号','ブランド','シリーズ','品目','仕様','色','買値','売値','在庫','メモ','要確認','写真']];
   for(const i of [...d.items].sort((a,b)=>String(a.code).localeCompare(b.code))){ const s=S.get(i.series_id), b=B.get(s?.brand_id);
-    rows.push([i.code,b?.name,s?.name,i.category,i.spec,i.color,i.buy,i.sell,i.stock,i.memo,i.needs_check,(i.photos||[]).join(' '),...GRADES.flatMap(k=>{ const r=rankOf(i,k); return [r.buy,r.sell]; })]); }
+    rows.push([i.code,b?.name,s?.name,i.category,i.spec,i.color,i.buy,i.sell,i.stock,i.memo,i.needs_check,(i.photos||[]).join(' ')]); }
   return '\ufeff'+rows.map(r=>r.map(csvCell).join(',')).join('\r\n');
 }
 async function exportSheet(){
