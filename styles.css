@@ -711,3 +711,14 @@ main.hml{flex:1;min-height:0;max-width:none;width:100%;margin:0;padding:0 0 var(
 .hbt i{width:7px;height:7px;margin-top:-4px;border:solid var(--gold2);border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}.hbt[aria-expanded=true] i{margin-top:4px;transform:rotate(225deg)}
 @media(max-height:620px){.hbn{margin-top:8px}.hbn button{height:32px}}
 @media(max-height:480px){.hbn{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.hbn button{flex:none}}
+/* 「ブランド」の釦：金の縁を、ゆっくり明るくなる淡い光で目立たせる。一覧を出している間は金で塗る */
+.hmt .hbt{position:relative;height:34px;padding:0 11px;border:1px solid var(--gold2);border-radius:17px;color:#F4E6C8;font-weight:600;box-shadow:0 0 8px rgba(232,200,130,.45)}
+.hbt::before{content:"";position:absolute;inset:-6px 0}
+.hbt::after{content:"";position:absolute;inset:-1px;border-radius:inherit;box-shadow:0 0 15px 2px rgba(240,212,150,.8);opacity:0;pointer-events:none;animation:hbt 3s ease-in-out infinite}
+@keyframes hbt{50%{opacity:1}}
+.hbt i{border-color:#F4E6C8}
+.hmt .hbt[aria-expanded=true]{background:var(--gold2);color:var(--navy)}.hbt[aria-expanded=true] i{border-color:var(--navy)}.hbt[aria-expanded=true]::after{animation:none}
+@media(max-height:620px){.hmt .hbt{height:30px}}
+@media(max-width:359px){.hmt .hbt{padding:0 9px;letter-spacing:.02em}}
+@media(prefers-reduced-motion:reduce){.hbt::after{animation:none;opacity:.6}}
+.hmf{position:relative;z-index:1}   /* 光が検索欄にかからないように */
