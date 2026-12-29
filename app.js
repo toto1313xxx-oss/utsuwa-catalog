@@ -674,13 +674,6 @@ let hMap=new Map(); const hItem = id => hMap.get(id);   // ホームの一覧用
 const home={ sel:'down', days:30, dead:60, raw:null, log:null, pr:undefined, prErr:'', err:'', top:0 };   // log：まとめた後の記録（新しい順）
 const RANKS=[['down','販売数'],['up','入荷数'],['most','在庫数']], isRank = k => RANKS.some(r=>r[0]===k);
 const DEADS=[60,90,180];
-const VALS=[['val','ブランド別'],['vali','金額の大きい品']], isVal = k => k==='val'||k==='vali';
-// 在庫金額：買値・売値・在庫がそろった品だけで計算する。skip は数えられない品の数
-function valueOf(list){
-  const o={ n:0, buy:0, sell:0, skip:0 };
-  for(const i of list){ if(i.stock==null||((i.buy==null||i.sell==null)&&i.stock>0)){ o.skip++; continue; } o.n+=i.stock; o.buy+=(i.buy||0)*i.stock; o.sell+=(i.sell||0)*i.stock; }
-  return { ...o, mg:o.sell-o.buy, rate:o.sell ? Math.round((o.sell-o.buy)/o.sell*100) : null };
-}
 // 販売数＝減った数の合計（足した分は差し引かない）と、補充の候補：2つ以上減り、残りがその数以下
 function outOf(log, days=30){ const from=+agoDays(days-1), m=new Map(); for(const l of log) if(l.t>=from && l.delta<0) m.set(l.item_id,(m.get(l.item_id)||0)-l.delta); return m; }
 // 入荷数＝増えた数の合計。期間内に新しく登録した品は、登録した時の在庫も入荷に数える
@@ -691,7 +684,6 @@ function inOf(log, days=30){
   return m;
 }
 const lowItems = () => [...outOf(home.log||[])].map(([id,out])=>({ it:hItem(id), out })).filter(x=>x.it && x.it.stock!=null && x.out>=2 && x.it.stock<=x.out).sort((a,b)=>a.it.stock/a.out-b.it.stock/b.out||b.out-a.out||String(a.it.code).localeCompare(b.it.code));
-const man = n => n>=10000 ? `${Math.round(n/10000).toLocaleString('ja-JP')}万` : n.toLocaleString('ja-JP');
 const bySeries = (a,b) => jaSort(seriesById(a.series_id)?.name||'',seriesById(b.series_id)?.name||'')||(a.sort||0)-(b.sort||0);
 const isNew = it => !!it.created_at && +new Date(it.created_at)>=+dayStart(new Date());
 // 最後に在庫が動いてからの日数。動いた記録がなければ登録日から、登録日も分からなければ記録を始めた日から数える
@@ -704,7 +696,6 @@ const HOME_ST=[   // 左のメニュー：[印, 名前, 件数, 目立たせる]
   ['down','ランキング'],
   ['mov','動いた品',()=>home.log ? home.log.filter(l=>l.t>=+agoDays(29) && hItem(l.item_id)).length : 0],
   ['dead','デッド在庫',()=>home.log ? deadItems(DEADS[0]).length : 0],
-  ['val','在庫金額',()=>man(valueOf(state.items).buy)],
   ['low','補充の候補',()=>home.log ? lowItems().length : 0],
   ['new','今日の登録',()=>state.items.filter(isNew).length],
   ['zero','在庫なし',()=>state.items.filter(i=>i.stock===0).length],
@@ -713,7 +704,7 @@ const HOME_ST=[   // 左のメニュー：[印, 名前, 件数, 目立たせる]
   ['dup','見分け',()=>dupIds(state.items).size],
   ['noph','写真なし',()=>state.items.filter(i=>!i.photos?.length).length]];
 const SHORT={ 'ロイヤルコペンハーゲン':'コペンハーゲン', 'リチャードジノリ':'ジノリ' }, shortB=n=>SHORT[n]||n;
-const keyHtml=(k,t,n,w)=>{ const on=k===home.sel||(k==='down'&&isRank(home.sel))||(k==='val'&&isVal(home.sel)); return `<button type="button" class="key" data-sel="${k}" aria-pressed="${on}"><span>${t}</span>${n===undefined?'':`<b class="num ${w&&n?'warn':n?'':'nil'}">${n}</b>`}</button>`; };
+const keyHtml=(k,t,n,w)=>{ const on=k===home.sel||(k==='down'&&isRank(home.sel)); return `<button type="button" class="key" data-sel="${k}" aria-pressed="${on}"><span>${t}</span>${n===undefined?'':`<b class="num ${w&&n?'warn':n?'':'nil'}">${n}</b>`}</button>`; };
 function brandsNow(){ const has=new Set(state.items.map(i=>seriesById(i.series_id)?.brand_id)); return state.brands.filter(b=>b.name!==UNSORTED || has.has(b.id)); }   // ブランドを登録すると自動で増える
 function keysHtml(){ return `<div class="kg st">${HOME_ST.map(([k,t,n,w])=>keyHtml(k,t,n&&n(),w)).join('')}<button type="button" class="key kb" id="hcat"><span>写真棚</span></button><button type="button" class="key" id="menu"><span>設定・控え</span></button></div>`; }
 // 左のメニューの出し入れ。スマホは一覧の上に重ね、選ぶと格納する。広い画面は横に並べ、最後の状態を端末に覚える
@@ -819,14 +810,6 @@ function homeList(){
     return hHead('値段の変更','この30日')+(MOCK?hNote('値段の変更は見本です。実際の記録ではありません'):'')+(l.length?l.map(x=>{ const d=new Date(x.created_at), day=`${d.getMonth()+1}/${d.getDate()}`, B=x.buy_from!==x.buy_to, S=x.sell_from!==x.sell_to; return hRow(x.it,{ v:S?ar(x.sell_from,x.sell_to):ar(x.buy_from,x.buy_to), sm:1, w:S&&B?`買値 ${ar(x.buy_from,x.buy_to)}・${day}`:`${S?'売値':'買値'}・${day}` }); }).join(''):hNote('この30日に値段を変えた品はありません'));
   }
   if(k==='dup'){ const d=dupIds(I); return hHead('見分け未入力',`${d.size}品目`)+(d.size?hNote('シリーズ・品目・仕様・色・メモが同じです。仕様に違いを入れると、ここから消えます')+COLS+I.filter(i=>d.has(i.id)).sort(bySeries).map(i=>hRow(i,{ t2:itemTitle(i)+'　'+i.code })).join(''):hNote('すべて見分けがつきます')); }
-  if(isVal(k)){
-    const v=valueOf(I), tb=tabs('sel',VALS,k), skip=v.skip?hNote(`空欄のある${v.skip}品目は金額に入れていません`):'';
-    if(k==='vali'){ const l=I.filter(i=>i.stock>0&&i.buy>0).map(it=>({ it, n:it.buy*it.stock })).sort((a,b)=>b.n-a.n||String(a.it.code).localeCompare(b.it.code)).slice(0,50); let no=0, prev;
-      return hHead('在庫金額','買値 × 在庫',tb)+l.map(({it,n},j)=>{ if(n!==prev){ no=j+1; prev=n; } return hRow(it,{ no, v:yen(n), sm:1, w:`${yen(it.buy)} × ${it.stock}` }); }).join(''); }
-    const rows=state.brands.map(b=>({ b, v:valueOf(I.filter(i=>seriesById(i.series_id)?.brand_id===b.id)) })).filter(x=>x.v.n).sort((a,b)=>b.v.buy-a.v.buy);
-    return hHead('在庫金額',`在庫 ${v.n.toLocaleString('ja-JP')}`,tb)+`<dl class="hval num"><div><dt>買値の合計</dt><dd>${yen(v.buy)}</dd></div><div><dt>売値の合計</dt><dd>${yen(v.sell)}</dd></div><div><dt>全部売れた時の粗利</dt><dd>${yen(v.mg)}<small>${v.rate??'—'}%</small></dd></div></dl>${skip}
-      <div class="hbr hbh" aria-hidden="true"><span>ブランド</span><span>在庫</span><span>買値の合計</span><span>粗利率</span></div>`+rows.map(({b,v:x})=>`<button type="button" class="hbr num" data-sel="b${b.id}"><span>${esc(b.name)}</span><span>${x.n}</span><span class="${x.buy>=1e7?'lg':''}">${yen(x.buy)}</span><span>${x.rate??'—'}%</span><i style="width:${(x.buy/(rows[0].v.buy||1)*100).toFixed(1)}%"></i></button>`).join('');
-  }
   if(k==='new') return plain('今日の登録',I.filter(isNew).sort((a,b)=>b.created_at<a.created_at?-1:1),undefined,'今日登録した品目はありません');
   // ここから在庫の記録を使う
   const rank=isRank(k), titles={ mov:'動いた品', dead:'デッド在庫', low:'補充の候補' }, tab=rank?tabs('sel',RANKS,k):k==='dead'?tabs('dead',DEADS.map(d=>[d,`${d}日`]),home.dead):'';
@@ -1173,7 +1156,7 @@ function drawGraph(it, L){
   svg.onpointerdown=mv; svg.onpointermove=e=>{ if(e.pointerType==='mouse'||e.buttons) mv(e); }; svg.onpointerleave=e=>{ if(e.pointerType==='mouse') hide(); }; svg.onblur=hide;   // 指で触れた日は、離しても残す
   svg.onkeydown=e=>{ const k={ ArrowLeft:-1, ArrowRight:1 }[e.key]; if(k){ e.preventDefault(); show(at+k); } };
 }
-// 品目ごとの在庫金額と、最近の動き。A：在庫の記録（まだ読めていない時は undefined）
+// 品目ごとの在庫の買値合計と、最近の動き。A：在庫の記録（まだ読めていない時は undefined）
 function drawMng(it, A){
   const el=document.getElementById('mng'); if(!el) return;
   const q=it.stock, mul=v=>v==null||q==null ? '—' : yen(v*q), mg=margin(it), S=A&&settle(A), last=S?.[0], n=last&&dayDiff(last.at), out=S&&(outOf(S).get(it.id)||0);
@@ -1448,7 +1431,7 @@ const MANUAL=[
   ['カップの形（リー・ピオニーなど）',()=>shapesHtml()],
   ['直す・消す',['品目ページ右上の鉛筆を押すと、編集できます。直したら「保存」を押してください。','削除は編集画面の一番下です。消すと元に戻せません。']],
   ['出品文を作る',['品目ページの「出品用の説明文」を開きます。','実物を見て、商品の状態・裏印・付属品を選ぶと、説明文をコピーできます。','店舗共通の文は、左のメニューの「設定・控え」→「出品文の定型文」で決めます。']],
-  ['左のメニュー（≡）',[['出し方・しまい方','ホームの左上の「≡」で出し入れします。スマホでは、選ぶか、外側を押すと格納します'],['ランキング','販売数・入荷数・在庫数の上位50品目。販売数と入荷数は、7日・30日・90日・150日で切り替えられます'],['動いた品','この30日に在庫が増減した品'],['デッド在庫',`${DEADS[0]}日以上、在庫が動いていない品`],['在庫金額','買値と売値の合計。空欄のある品は入りません'],['補充の候補','この30日で2点以上売れ、残りが販売数以下の品'],['今日の登録','今日登録した品'],['在庫なし','在庫が0の品'],['要確認','空欄がある品と、要確認のメモがある品'],['値段の変更','この30日に基本の値段を変えた品'],['見分け','入力内容が同じで、区別がつかない品'],['写真なし','写真が付いていない品'],['写真棚','シリーズの写真が並ぶカタログ。ブランドを選んでいれば、そのブランドから開きます'],['設定・控え','最新の状態にする、出品文の定型文、データの書き出しなど']]],
+  ['左のメニュー（≡）',[['出し方・しまい方','ホームの左上の「≡」で出し入れします。スマホでは、選ぶか、外側を押すと格納します'],['ランキング','販売数・入荷数・在庫数の上位50品目。販売数と入荷数は、7日・30日・90日・150日で切り替えられます'],['動いた品','この30日に在庫が増減した品'],['デッド在庫',`${DEADS[0]}日以上、在庫が動いていない品`],['補充の候補','この30日で2点以上売れ、残りが販売数以下の品'],['今日の登録','今日登録した品'],['在庫なし','在庫が0の品'],['要確認','空欄がある品と、要確認のメモがある品'],['値段の変更','この30日に基本の値段を変えた品'],['見分け','入力内容が同じで、区別がつかない品'],['写真なし','写真が付いていない品'],['写真棚','シリーズの写真が並ぶカタログ。ブランドを選んでいれば、そのブランドから開きます'],['設定・控え','最新の状態にする、出品文の定型文、データの書き出しなど']]],
   ['控えを取る',['左のメニューの「設定・控え」→「データを書き出す（控え）」で保存します。「全データ」は控え用、「CSV」は表計算用です。','写真の画像は入りません。']],
   ['困った時',[['新しい画面にならない','アプリを一度閉じて、開き直します'],['ほかの端末の変更が出ない','左のメニューの「設定・控え」→「最新の状態にする」を押します'],['合言葉を聞かれた','店の合言葉を入れます']]]];
 // カップの形：[ブランド, 形, 用途, 見た目, 例の写真]。見た目は店の写真で確かめたもの、名前と用途の出典は docs/description-sources.md。写真が空なら、その形を登録した品の写真を使う
