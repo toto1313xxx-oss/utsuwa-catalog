@@ -730,3 +730,9 @@ main.hml{flex:1;min-height:0;max-width:none;width:100%;margin:0;padding:0 0 var(
 .dls svg{flex:none;width:18px;height:18px;fill:none;stroke:#8A8E9E;stroke-width:1.8}
 @media(min-width:900px){.dgr{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:359px){.dsh{padding:10px 10px 14px}.dgr{gap:7px}.dgr button{padding-left:11px;gap:9px;height:62px}.dgr svg{width:22px;height:22px}.dgr b{font-size:14px}.dgr small{font-size:11px}.dgr .dot{left:7px;top:15px}.drk .hsw button{min-width:42px;padding:0 4px}}
+
+/* 入荷希望のボタン */
+.wishb{width:100%;min-height:50px;margin-top:10px;padding:8px 14px;border:1px solid var(--navy);border-radius:4px;background:var(--paper);color:var(--navy);font:inherit;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:2px 10px;cursor:pointer}
+.wishb b{font-size:15px;font-weight:600}.wishb small{font-size:12px;opacity:.85}.wishb:disabled{opacity:.5}
+.wishb[aria-pressed=true]{background:var(--navy);color:#F4E6C8}
+@media(max-width:359px){.htab button{font-size:12px}}
