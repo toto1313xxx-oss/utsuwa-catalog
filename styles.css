@@ -559,7 +559,7 @@ details.opt .field input,details.opt .field select,details.opt .field textarea{b
 button.notice.miss{width:100%;display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:44px;text-align:left;font:inherit;font-size:13px;color:#7A5212;cursor:pointer}
 .notice.miss span{flex:none;color:var(--navy);font-weight:600;text-decoration:underline;text-underline-offset:3px}
 
-/* ===== ホーム画面：左に出し入れするメニュー、右に一覧表 ===== */
+/* ===== ホーム画面：上に検索とブランド・種別、下に一覧表 ===== */
 .bkh{color:var(--ivory);min-height:44px;padding-right:8px}.band .bar-title{color:var(--ivory);text-align:left}
 .hm{position:fixed;inset:0;display:flex;flex-direction:column;background:var(--paper);overflow:hidden}
 .hm button{font:inherit;color:inherit;cursor:pointer}
@@ -588,23 +588,10 @@ button.notice.miss{width:100%;display:flex;justify-content:space-between;align-i
 .hmf .key>span{font-size:11px}
 .hmf .key svg{width:19px;height:19px;stroke:#80622F;fill:none;stroke-width:1.5}
 .hmb{flex:1;min-height:0;display:flex;position:relative;overflow:hidden}
-.hmk{position:absolute;inset:0 auto 0 0;z-index:6;width:216px;box-sizing:border-box;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;background:#F1EBDF;border-right:1px solid #D3C8B1;padding:0 0 var(--safe-b);transition:transform .2s ease-out,visibility .2s}
-.hmk.off{transform:translateX(-100%);visibility:hidden}
-.hmz{position:absolute;inset:0;z-index:5;background:rgba(18,26,49,.42)}
-.kg{min-height:100%;display:flex;flex-direction:column}
-.kg .key{flex:1 0 42px;max-height:50px;padding:0 16px;display:flex;align-items:center;justify-content:space-between;gap:8px;border-radius:0;background:none;box-shadow:none;border-bottom:1px solid #DFD6C4}
-.kg .key:active{transform:none;box-shadow:none;background:#E5DCCA}
-.st .key>span{font-size:14.5px}
-.st .key b{font-size:15px;font-weight:500;color:#80622F}
-.st .key b.warn{color:#A8321F}.st .key b.nil{color:#6F7284}
-.kg .key[aria-pressed=true]{background:var(--navy)}
-.kg .key[aria-pressed=true]>span{color:#F4E6C8}.kg .key[aria-pressed=true] b{color:var(--gold2)}
-@media(min-width:700px){.hmk{position:static;flex:none}.hmk.off{display:none}.hmz{display:none}}
-@media(prefers-reduced-motion:reduce){.hmk{transition:none}}
 @media(prefers-reduced-motion:reduce){.key{transition:none}}
 
 main.hml{flex:1;min-height:0;max-width:none;width:100%;margin:0;padding:0 0 var(--safe-b);background:var(--paper);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none}
-.hml::-webkit-scrollbar,.hmk::-webkit-scrollbar{display:none}
+.hml::-webkit-scrollbar{display:none}
 .hhd{display:flex;align-items:center;gap:8px;min-height:46px;padding:0 14px;border-bottom:1px solid var(--line)}
 .hhd h1{margin:0;min-width:0;font-family:var(--serif);font-size:18px;font-weight:600;color:var(--navy);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .hhd>span{margin-left:auto;font-size:12px;color:#5B6072;white-space:nowrap}
@@ -636,9 +623,9 @@ main.hml{flex:1;min-height:0;max-width:none;width:100%;margin:0;padding:0 0 var(
 .hrow .vl small{font-size:11.5px;color:#5B6072;white-space:nowrap}
 .linkbtn{display:block;min-height:44px;border:0;background:none;padding:0;text-decoration:underline;text-underline-offset:3px}
 @media(max-width:359px){.hcol,.hrow.tb{grid-template-columns:36px minmax(0,1fr) 52px 54px 24px;column-gap:6px}.hcol,.hrow{padding:0 10px}.hrow .ph{width:36px;height:36px}.hrow .bu,.hrow .se{font-size:12px}.hmh{padding-left:10px;padding-right:10px}.hmf .key{width:46px}}
-@media(max-height:620px){.hmt{height:36px}.hmt button{height:36px}.hmt .fude{height:23px}.kg .key{flex-basis:40px}}
+@media(max-height:620px){.hmt{height:36px}.hmt button{height:36px}.hmt .fude{height:23px}}
 @media(max-height:480px) and (max-width:559px){.hmt{display:none}.hmh{padding-top:8px;padding-bottom:9px}}
-@media(max-height:480px) and (min-width:560px){.hmh{display:flex;flex-wrap:wrap;align-items:center;gap:0 14px;padding-top:6px;padding-bottom:7px}.hmt{height:44px}.hmt .fude{display:none}.hmf{flex:1}.hmh .hbn{flex:1 0 100%;min-width:0}}
+@media(max-height:480px) and (min-width:560px){.hmh{display:flex;flex-wrap:wrap;align-items:center;gap:0 14px;padding-top:6px;padding-bottom:7px}.hmt{display:none}.hmf{flex:1}.hmh .hbn{flex:1 0 100%;min-width:0}}
 @media(min-width:700px){.hcol,.hrow.tb{grid-template-columns:42px minmax(0,1fr) 90px 90px 50px}}
 
 .hrow .num.lg{font-size:11.5px;letter-spacing:-.02em}.hrow .num.xl{font-size:10px;letter-spacing:-.03em}
@@ -676,7 +663,6 @@ main.hml{flex:1;min-height:0;max-width:none;width:100%;margin:0;padding:0 0 var(
 #saucer[hidden]{display:none}
 
 /* 取り扱い説明書 */
-.hmt .manb{width:auto;margin:0 0 0 auto;padding:0 12px;color:var(--gold2);font-size:14px;letter-spacing:.08em;white-space:nowrap}
 .man .toc-title b{letter-spacing:.12em}
 .man details{border-bottom:1px solid var(--line)}
 .man summary{display:flex;align-items:center;justify-content:space-between;min-height:54px;padding:0 4px;font-size:16px;font-weight:600;color:var(--navy);cursor:pointer;list-style:none}
@@ -698,7 +684,6 @@ main.hml{flex:1;min-height:0;max-width:none;width:100%;margin:0;padding:0 0 var(
 .hbn button{flex:1 0 auto;height:34px;padding:0 7px;border:0;border-radius:7px;background:#DDE4F0;color:var(--navy);font-size:12.5px;font-weight:500;white-space:nowrap;touch-action:manipulation}
 .hbn [aria-pressed=true]{background:var(--gold2);font-weight:700}
 .hbn.off,.hm.find .hbn{display:none}
-.hmt .hsd{margin:0 5px 0 -8px}
 @media(max-height:620px){.hbn{margin-top:8px}.hbn button{height:32px}}
 @media(max-height:480px){.hbn{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.hbn button{flex:none}}
 /* 検索欄の下の2つの釦。「ブランド」は金の縁を、ゆっくり明るくなる淡い光で目立たせ、一覧を出している間は金で塗る */
@@ -717,7 +702,6 @@ main.hml{flex:1;min-height:0;max-width:none;width:100%;margin:0;padding:0 0 var(
 @media(max-height:480px) and (max-width:559px){.hmg{display:none}}
 @media(max-height:480px) and (min-width:560px){.hmg{margin:0;order:1}.hmg button{flex:none;height:36px;font-size:13px}.hmh .hbn{order:2}}
 @media(prefers-reduced-motion:reduce){.hbt::after{animation:none;opacity:.6}}
-.hmt .hsd svg{width:30px;height:30px;stroke-width:1.5}
 .hmf{position:relative;z-index:1}   /* 光が検索欄にかからないように */
 @media(max-width:359px){.hmg{gap:6px}.hmg button{font-size:13px;padding:0 6px;letter-spacing:.02em}}
 
