@@ -267,7 +267,7 @@ function render(){
   if(shown!==null) scrollPos.set(shown, y);
   const back = shown===key || (shown!==null && depthOf(key)<depthOf(shown));
   if(a==='i'){ if(shown==='#/'||shown==='#/l'){ viaHome=b; viaTo=shown.slice(1); } } else if(a!=='edit') viaHome='';   // ホームから開いた品目は、ホームへ戻す
-  if((key==='#/'||key==='#/l') && shown==='#/c') state.q='';
+  if((key==='#/'||key==='#/l') && shown==='#/c'){ state.q=''; home.fo=false; home.f={}; }
   shown=key; guard=null; if(a!=='edit') draft=null;
   if(a==='s' && b) viewSeries(b);
   else if(a==='i' && b) viewItem(b);
@@ -691,6 +691,8 @@ function inOf(log, days=30){
   return m;
 }
 const lowItems = () => [...outOf(home.log||[])].map(([id,out])=>({ it:hItem(id), out })).filter(x=>x.it && x.it.stock!=null && x.out>=2 && x.it.stock<=x.out).sort((a,b)=>a.it.stock/a.out-b.it.stock/b.out||b.out-a.out||String(a.it.code).localeCompare(b.it.code));
+// 入荷希望に入れた後で在庫が増えた品（届いたので、希望から外す目安）
+const arrived = () => { const w=new Map(state.items.filter(wishOf).map(i=>[i.id,+new Date(wishOf(i))])); return new Set((home.log||[]).filter(l=>l.delta>0 && l.t>w.get(l.item_id)).map(l=>l.item_id)); };
 const bySeries = (a,b) => jaSort(seriesById(a.series_id)?.name||'',seriesById(b.series_id)?.name||'')||(a.sort||0)-(b.sort||0);
 const isNew = it => !!it.created_at && +new Date(it.created_at)>=+dayStart(new Date());
 // 最後に在庫が動いてからの日数。動いた記録がなければ登録日から、登録日も分からなければ記録を始めた日から数える
@@ -717,7 +719,7 @@ const KINDS=[['cs','カップ＆ソーサー',/ソーサー|C&S|トリオ/],['mu
   ['pot','ポット・クリーマー',/ポット|クリーマー|ピッチャー|ティーセット/],['box','蓋物・小箱',/蓋物|ボンボニエール|チュリーン|キャニスター|ボックス|小箱/],['deco','花瓶・置物',/花瓶|ベース|オブジェ|置物|貯金箱|人形|フィギュリン/],['etc','その他',/^/]];
 const kindOf = it => KINDS.find(k=>k[2].test(it.category||''))[0];
 // 検索欄の下の一覧（b ブランド、k 種別、空 格納）。出すのは片方だけで、最後の状態を端末に覚える（初めは格納）
-function showPanel(v){ home.panel=v; for(const [id,b,x] of [['hbn','hbt','b'],['hkn','hkt','k']]){ document.getElementById(id).classList.toggle('off',v!==x); document.getElementById(b).setAttribute('aria-expanded',v===x&&!state.q.trim()); } try{ localStorage.setItem('tw_panel',v); }catch(e){} }
+function showPanel(v){ home.panel=v; for(const [id,b,x] of [['hbn','hbt','b'],['hkn','hkt','k']]){ document.getElementById(id).classList.toggle('off',v!==x); document.getElementById(b).setAttribute('aria-expanded',v===x&&!finding()); } try{ localStorage.setItem('tw_panel',v); }catch(e){} }
 // ブランドと種別の一覧。作り直すのは顔ぶれが変わった時だけ
 function drawPanels(){
   const el=document.getElementById('hbn'), ek=document.getElementById('hkn'); if(!el) return;
@@ -739,36 +741,47 @@ function viewHome(dash){
   state.brand=0; clearFilters();   // ホームはいつも全体を見る画面。カタログの絞り込みはここで解く
   if(home.sel[0]==='b' && !state.brands.some(b=>'b'+b.id===home.sel)) home.sel='down';
   document.body.classList.remove('showtop');
-  $app.innerHTML=`<div class="hm ${state.q?'find':''} ${dash?'dash':''}" id="hm">
-  <header class="hmh"><div class="hmt"><svg class="fude" role="img" aria-label="伏見堂"><use href="#fushimido"/></svg></div><div class="hmf"><label class="hms">${ICON.search}<input id="hq" type="search" enterkeyhint="search" placeholder="名前・番号・金額" value="${esc(state.q)}" autocomplete="off" aria-label="品目を検索"><button type="button" id="hqc" aria-label="検索をやめる" ${state.q?'':'hidden'}>×</button></label>
-    <button id="camq" class="key">${ICON.cam}<span>写真</span></button><button id="add" class="key">${ICON.plus}<span>登録</span></button></div><div class="hmg"><button type="button" id="hbt" class="hbt" aria-controls="hbn">ブランド<i aria-hidden="true"></i></button><button type="button" id="hkt" class="hkt" aria-controls="hkn">種別<i aria-hidden="true"></i></button><button type="button" id="hhm" class="hhm" aria-label="ホームに戻る"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11.5 12 5l8 6.5M6.5 10v9h11v-9"/></svg>ホーム</button></div><nav class="hbn" id="hbn" aria-label="ブランド"></nav><nav class="hbn" id="hkn" aria-label="種別"></nav></header>
+  $app.innerHTML=`<div class="hm ${finding()?'find':''} ${dash?'dash':''}" id="hm">
+  <header class="hmh"><div class="hmt"><svg class="fude" role="img" aria-label="伏見堂"><use href="#fushimido"/></svg></div><div class="hmf"><label class="hms">${ICON.search}<input id="hq" type="search" enterkeyhint="search" placeholder="名前・番号・金額" value="${esc(state.q)}" autocomplete="off" aria-label="品目を検索"><button type="button" id="hqc" aria-label="検索の言葉を消す" ${state.q?'':'hidden'}>×</button></label>
+    <button id="camq" class="key">${ICON.cam}<span>写真</span></button><button id="add" class="key">${ICON.plus}<span>登録</span></button><button type="button" id="hqx" class="hqx">やめる</button></div><div class="hmg"><button type="button" id="hbt" class="hbt" aria-controls="hbn">ブランド<i aria-hidden="true"></i></button><button type="button" id="hkt" class="hkt" aria-controls="hkn">種別<i aria-hidden="true"></i></button><button type="button" id="hhm" class="hhm" aria-label="ホームに戻る"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11.5 12 5l8 6.5M6.5 10v9h11v-9"/></svg>ホーム</button></div><nav class="hbn" id="hbn" aria-label="ブランド"></nav><nav class="hbn" id="hkn" aria-label="種別"></nav></header>
   <input type="file" id="camfile" accept="image/*" capture="environment" hidden>
   <input type="file" id="libfile" accept="image/*" hidden>
   <div class="hmb"><main class="hml" id="hml"></main></div></div>`;
+  if(home.fv===undefined){ home.fv=''; try{ home.fv=localStorage.getItem('tw_fv')||''; }catch(e){} }
   if(home.panel===undefined){ home.panel=''; try{ const v=localStorage.getItem('tw_panel')||''; if(v==='b'||v==='k') home.panel=v; }catch(e){} }
   showPanel(home.panel);
-  const clearQ=()=>{ if(state.q) document.getElementById('hqc').click(); };
-  for(const [id,x] of [['hbt','b'],['hkt','k']]) document.getElementById(id).onclick=()=>{ const f=!!state.q.trim(); clearQ(); showPanel(f||home.panel!==x ? x : ''); };   // 検索中は一覧を隠しているので、押したら検索をやめて出す
+  const clearQ=()=>{ if(finding()) document.getElementById('hqx').click(); };
+  for(const [id,x] of [['hbt','b'],['hkt','k']]) document.getElementById(id).onclick=()=>{ const f=finding(); clearQ(); showPanel(f||home.panel!==x ? x : ''); };   // 検索中は一覧を隠しているので、押したら検索をやめて出す
   document.getElementById('hhm').onclick=()=>{ clearQ(); showPanel(''); home.dtop=0; go('/'); };
   document.getElementById('hbn').onclick=e=>{ const k=e.target.closest('button'); if(k){ clearQ(); pickHome(k.dataset.v); } };
   document.getElementById('hkn').onclick=e=>{ const k=e.target.closest('button'); if(k){ clearQ(); home.kind=k.dataset.v; pickHome(onList()?home.sel:'all'); } };   // ブランドを選んでいれば、その中で絞る
   const q=document.getElementById('hq'), qc=document.getElementById('hqc'), hm=document.getElementById('hm');
-  const find=()=>{ const on=!!state.q.trim(); hm.classList.toggle('find',on); qc.hidden=!state.q; showPanel(home.panel); drawHome(true); };
-  q.addEventListener('input',()=>{ state.q=q.value; find(); });
+  const find=()=>{ home.fn=0; hm.classList.toggle('find',finding()); qc.hidden=!state.q; showPanel(home.panel); drawHome(true); };
+  const openF=()=>{ if(!home.fo){ home.fo=true; find(); } };   // 欄を押すだけで、選ぶボタンと写真を出す
+  q.addEventListener('focus',openF); q.addEventListener('click',openF);
+  q.addEventListener('input',()=>{ home.fo=true; state.q=q.value; find(); });
   q.addEventListener('keydown',e=>{ if(e.key==='Enter' && !e.isComposing) q.blur(); });
-  qc.onclick=()=>{ state.q=''; q.value=''; find(); };
+  qc.onclick=()=>{ state.q=''; q.value=''; find(); q.focus(); };
+  document.getElementById('hqx').onclick=()=>{ q.blur(); home.fo=false; home.f={}; state.q=''; q.value=''; find(); main.scrollTop=(home.dash?home.dtop:home.top)||0; };
   document.getElementById('camq').onclick=photoSourceMenu;
   document.getElementById('add').onclick=addMenu;
   ['camfile','libfile'].forEach(id=>document.getElementById(id).onchange=e=>{ const f=e.target.files[0]; e.target.value=''; if(f) photoSearch(f); });
-  const main=document.getElementById('hml'), top=(dash?home.dtop:home.top)||0;
+  const main=document.getElementById('hml'), sk=()=>finding()?'ftop':home.dash?'dtop':'top', top=home[sk()]||0;
   drawHome(); main.scrollTop=top;   // 品目から戻った時に、見ていた位置へ
-  main.onscroll=()=>{ if(!state.q) home[home.dash?'dtop':'top']=main.scrollTop; };
+  main.onscroll=()=>{ home[sk()]=main.scrollTop; };
   loadHomeLog(top);
 }
 function pickHome(k){ home.sel=k; if(!onList()) home.kind=''; home.top=0; if(home.dash) go('/l'); else drawHome(true); }
 function drawHome(reset){
   const main=document.getElementById('hml'); if(!main) return; hMap=new Map(state.items.map(i=>[i.id,i]));
-  fitKeys(); drawPanels(); main.innerHTML=state.q.trim() ? homeFind() : home.dash ? homeTop() : homeList();
+  const sx=[...main.querySelectorAll('.fsc')].map(e=>[e.dataset.row,e.scrollLeft]);   // 横に送った位置は、描き直しても保つ
+  fitKeys(); drawPanels(); main.innerHTML=finding() ? homeFind() : home.dash ? homeTop() : homeList();
+  sx.forEach(([k,x])=>{ const e=main.querySelector(`[data-row="${k}"]`); if(e) e.scrollLeft=x; });
+  const redo=()=>{ home.fn=0; document.getElementById('hq').blur(); drawHome(true); };   // 選んだらキーボードをしまい、結果を見せる
+  main.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{ const f=cond(), {f:k,v}=b.dataset; if(f[k]===v) delete f[k]; else f[k]=v; redo(); });
+  main.querySelector('[data-fclear]')?.addEventListener('click',()=>{ home.f={}; redo(); });
+  main.querySelector('[data-more]')?.addEventListener('click',()=>{ const y=main.scrollTop; home.fn=(home.fn||60)+60; drawHome(); main.scrollTop=y; });
+  main.querySelectorAll('[data-fv]').forEach(b=>b.onclick=()=>{ home.fv=b.dataset.fv; try{ localStorage.setItem('tw_fv',home.fv); }catch(e){} const y=main.scrollTop; drawHome(); main.scrollTop=y; });
   main.querySelectorAll('[data-do]').forEach(b=>b.onclick=()=>DASH_DO[b.dataset.do]());
   if(reset) main.scrollTop=0;
   main.querySelectorAll('[data-sel]').forEach(b=>b.onclick=()=>pickHome(b.dataset.sel));
@@ -806,7 +819,7 @@ const DASH=[   // [印, 名前, 補足, 目立たせるか, 絵]
   ['cam','写真で探す','似た器を探す',0,'<path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4"/><circle cx="12" cy="12" r="3.6"/>'],
   ['low','補充の候補',()=>home.log?`${lowItems().length}品目`:'…',()=>!!home.log&&lowItems().length>0,'<path d="M5 12a7 7 0 0 1 12-5l2 2M19 12a7 7 0 0 1-12 5l-2-2"/><path d="M19 4v5h-5M5 20v-5h5"/>'],
   ['mov','動いた品',()=>home.log?`30日で${home.log.filter(l=>l.t>=+agoDays(29)&&hItem(l.item_id)).length}件`:'…',0,'<path d="M4 8h14l-3.5-3.5M20 16H6l3.5 3.5"/>'],
-  ['wish','入荷希望',()=>`${state.items.filter(wishOf).length}品目`,0,'<path d="M12 3v10M8 9.5l4 4 4-4"/><path d="M4 13v7h16v-7"/>']];
+  ['wish','入荷希望',()=>{ const n=state.items.filter(wishOf).length, a=arrived().size; return a?`${n}品目・入荷${a}`:`${n}品目`; },()=>arrived().size>0,'<path d="M12 3v10M8 9.5l4 4 4-4"/><path d="M4 13v7h16v-7"/>']];
 const DASH_ST=['zero','dead','dup','noph','new','chg'], DASH_ETC=[['man','取り扱い説明書'],['form','出品文の定型文'],['out','データを書き出す（控え）'],['menu','設定・控え']];
 const openPanel = v => { home.sel='all'; home.kind=''; home.top=0; home.panel=v; go('/l'); };
 const DASH_DO={ rank:()=>{ home.panel=''; pickHome(home.rk||'down'); }, add:()=>addMenu(), all:()=>{ home.panel=''; pickHome('all'); }, brand:()=>openPanel('b'), kind:()=>openPanel('k'), shelf:()=>{ state.brand=0; go('/c'); }, cam:()=>photoSourceMenu(), man:()=>manualSheet(), form:()=>settingsSheet(), out:()=>exportSheet(), menu:()=>menu() };
@@ -835,9 +848,25 @@ function srtList(l){
   const k=home.srt, nm=i=>seriesById(i.series_id)?.name||'', d=/d$/.test(k||'')?-1:1; if(!k) return l;
   return [...l].sort(k[0]==='p' ? (a,b)=>(a.sell==null)-(b.sell==null)||d*((a.sell||0)-(b.sell||0))||bySeries(a,b) : (a,b)=>d*(jaSort(nm(a),nm(b))||jaSort(itemTitle(a),itemTitle(b))));
 }
+// 検索：言葉のほかに、色・値段・種別・ブランド・在庫の有無を押して絞る。1つの段で選べるのは1つ
+const PRICES=[['1','3千円未満',0,3e3],['2','3〜5千円',3e3,5e3],['3','5千〜1万円',5e3,1e4],['4','1〜2万円',1e4,2e4],['5','2万円以上',2e4,Infinity]], NOCOL='色未入力';
+const FACET={ color:i=>i.color&&i.color!=='-'?i.color:NOCOL, price:i=>i.sell==null?'':PRICES.find(p=>i.sell>=p[2]&&i.sell<p[3])?.[0]||'', kind:kindOf, brand:i=>String(seriesById(i.series_id)?.brand_id??'') };
+const cond = () => home.f ??= {};
+const finding = () => !!(home.fo || state.q.trim());
+const fHits = skip => { const f=cond(); return state.items.filter(i=>matches(i) && (!f.stock||i.stock>0) && Object.keys(FACET).every(k=>k===skip||!f[k]||FACET[k](i)===f[k])); };
+function fPanel(){
+  const f=cond(), all=k=>{ const m={}; for(const i of state.items){ const v=FACET[k](i); m[v]=(m[v]||0)+1; } return m; }, cs=all('color'), known=COLORS.map(c=>c[0]);
+  const rows=[['color','色',[...known,...Object.keys(cs).filter(c=>c!==NOCOL&&!known.includes(c)),NOCOL].filter(c=>cs[c]).map(c=>[c,c])],['price','値段',PRICES],['kind','種別',KINDS],['brand','ブランド',brandsNow().map(b=>[String(b.id),shortB(b.name)])]];
+  const on=rows.flatMap(([k,,L])=>f[k]?[[k,L.find(x=>x[0]===f[k])?.[1]||f[k]]]:[]);
+  return `<div class="fpn">${rows.map(([k,t,L])=>{ const m={}; for(const i of fHits(k)){ const v=FACET[k](i); m[v]=(m[v]||0)+1; }
+    return `<div class="frw"><b>${t}</b><div class="fsc" data-row="${k}">${L.map(([v,n])=>`<button type="button" data-f="${k}" data-v="${esc(v)}" aria-pressed="${f[k]===v}" ${m[v]||f[k]===v?'':'disabled'}>${k==='color'&&v!==NOCOL?dot(v):''}${esc(n)}<small class="num">${m[v]||0}</small></button>`).join('')}</div></div>`; }).join('')}
+    <div class="fon"><button type="button" class="fst" data-f="stock" data-v="1" aria-pressed="${!!f.stock}">在庫ありだけ</button>${on.map(([k,n])=>`<button type="button" class="fx" data-f="${k}" data-v="${esc(f[k])}" aria-label="${esc(n)}をやめる">${esc(n)}<i>×</i></button>`).join('')}${on.length+!!f.stock>1?'<button type="button" class="fcl" data-fclear>全部外す</button>':''}</div></div>`;
+}
+const fTile = i => { const p=i.photos?.[0], ph=photoUrl(p); return `<button type="button" class="ftl" data-go="${esc(i.id)}"><span class="ph ${ph?'':'empty'}" ${bgS(p)}>${ph?'':'器'}</span><b>${esc(seriesById(i.series_id)?.name||'')}</b><small>${esc(itemTitle(i))}</small><span class="ft num"><b>${yen(i.sell)}</b><i class="${i.stock===0?'zero':''}">在庫 ${i.stock??'未'}</i></span></button>`; };
 function homeFind(){
-  const hits=srtList(state.items.filter(matches).sort(bySeries)), N=60;
-  return hHead('検索結果',`${hits.length}品目`)+srtBar(hits.length)+(hits.length ? COLS+hits.slice(0,N).map(i=>hRow(i)).join('')+(hits.length>N?hNote(`先頭${N}件です。言葉を足すと絞り込めます`):'') : hNote('見つかりません。ひらがな・カタカナ・数字のどれでも探せます'));
+  const row=home.fv==='row', np=i=>row||home.srt||photoUrl(i.photos?.[0])?0:1, hits=srtList(fHits().sort((a,b)=>np(a)-np(b)||bySeries(a,b))), N=home.fn||60, list=hits.slice(0,N);   // 写真で見る時の標準の並びは、写真のない品を後ろへ
+  return fPanel()+`<div class="hhd"><h1>検索結果</h1><span class="num" aria-live="polite">${hits.length}品目</span><span class="fvw" role="group" aria-label="見え方">${[['','写真'],['row','表']].map(([v,t])=>`<button type="button" data-fv="${v}" aria-pressed="${row===!!v}">${t}</button>`).join('')}</span></div>`+srtBar(hits.length)
+    +(hits.length ? (row ? COLS+list.map(i=>hRow(i)).join('') : `<div class="fgr">${list.map(fTile).join('')}</div>`)+(hits.length>N?`<button type="button" class="dall" data-more>続きを見る（あと${hits.length-N}品目）</button>`:'') : hNote('見つかりません。言葉を変えるか、選んだ条件を外してください'));
 }
 function homeList(){
   const k=home.sel, I=state.items;
@@ -846,7 +875,7 @@ function homeList(){
     const bid=k==='all' ? 0 : +k.slice(1), kd=KINDS.find(x=>x[0]===home.kind), list=homeBrand().filter(i=>!kd||kindOf(i)===kd[0]).sort((a,b)=>(bid?0:(state.brands.findIndex(x=>x.id===seriesById(a.series_id)?.brand_id)-state.brands.findIndex(x=>x.id===seriesById(b.series_id)?.brand_id)))||bySeries(a,b));
     let last=null; return hHead([(bid||!kd)&&(kd?shortB:x=>x)(bid?brandById(bid).name:'すべて'),kd?.[1]].filter(Boolean).join('・'),`${list.length}品目　在庫 ${list.reduce((a,i)=>a+(i.stock||0),0)}`)+srtBar(list.length)+(list.length?COLS:hNote(kd?'この種別の品目はありません':'まだ品目がありません。右上の「登録」から追加できます'))+(home.srt ? srtList(list).map(i=>hRow(i)).join('') : list.map(i=>{ const s=seriesById(i.series_id), h=i.series_id!==last; last=i.series_id; return (h?`<h2 class="hsr">${bid?'':`<small>${esc(brandById(s?.brand_id)?.name||'')}</small>`}${esc(s?.name||'')}</h2>`:'')+hRow(i,{ t1:i.category||'品目未入力', t2:i.spec||i.color||i.code }); }).join(''));
   }
-  if(k==='wish') return plain('入荷希望',I.filter(wishOf).sort((a,b)=>wishOf(b)<wishOf(a)?-1:1),undefined,'まだありません。品目ページの「入荷希望に入れる」で追加できます');
+  if(k==='wish'){ const a=arrived(), l=I.filter(wishOf).sort((x,y)=>a.has(y.id)-a.has(x.id)||(wishOf(y)<wishOf(x)?-1:1)); return plain('入荷希望',l,i=>hRow(i,a.has(i.id)?{ t2:'入荷しました　'+itemTitle(i), red:1 }:{}),'まだありません。品目ページの「入荷希望に入れる」で追加できます'); }
   if(k==='zero') return plain('在庫なし',I.filter(i=>i.stock===0).sort(bySeries));
   if(k==='noph') return plain('写真なし',I.filter(i=>!i.photos?.length).sort(bySeries),undefined,'すべての品目に写真があります');
   if(k==='chk'){ const l=I.filter(checkOf).sort(bySeries); return plain('要確認',l,i=>hRow(i,{ t2:checkOf(i), red:1 }),'確認が必要な品目はありません'); }
@@ -1476,9 +1505,9 @@ function addMenu(){
 }
 // 取り扱い説明書。画面の動きを変えたら、ここも直す
 const MANUAL=[
-  ['品目を探す',['ホーム上の欄に、名前・番号・金額を入れます。','「写真で探す」（一覧では「写真」）を押して器を撮ると、似ているシリーズを近い順に出します。違うこともあるので、写真を見比べてください。','ブランドから探す時は、ホームの「ブランド」を押し、ブランド名を押します。一覧の画面では、検索欄の下の「ブランド」で出し入れできます。','カップ＆ソーサーやプレートなど、形から探す時は「種別」を押します。ブランドと両方選ぶと、そのブランドの中だけを出します。','「ホーム」を押すと、検索やブランド・種別の選択をやめて、最初の画面に戻ります。写真を並べて見る時は、ホームの「写真棚」を押します。']],
+  ['品目を探す',['ホーム上の検索欄を押すと、「色」「値段」「種別」「ブランド」のボタンと写真が出ます。押すたびに絞り込まれます。各段で選べるのは1つで、もう一度押すと外れます。横に送ると続きがあります。','名前・番号・金額を打って探すこともできます。ボタンと一緒に使えます。「写真」「表」で見え方を切り替え、「やめる」で元の画面に戻ります。色を登録していない品は「色未入力」に出ます。','「写真で探す」（一覧では「写真」）を押して器を撮ると、似ているシリーズを近い順に出します。違うこともあるので、写真を見比べてください。','ブランドから探す時は、ホームの「ブランド」を押し、ブランド名を押します。一覧の画面では、検索欄の下の「ブランド」で出し入れできます。','カップ＆ソーサーやプレートなど、形から探す時は「種別」を押します。ブランドと両方選ぶと、そのブランドの中だけを出します。','「ホーム」を押すと、検索やブランド・種別の選択をやめて、最初の画面に戻ります。写真を並べて見る時は、ホームの「写真棚」を押します。']],
   ['並べ替える',['一覧と検索結果の上にある「安い順」「高い順」「名前順」「名前逆順」で並べ替えます。値段は売値で比べ、空欄の品は最後に出ます。「標準」で元の並びに戻ります。','写真棚は、並び順の欄から選びます。']],
-  ['入荷希望',['品目ページの「入荷希望に入れる」を押すと、ホームの「入荷希望」の一覧に入ります。ほかの端末にも出ます。','もう一度押すと外れます。入荷しても自動では外れません。']],
+  ['入荷希望',['品目ページの「入荷希望に入れる」を押すと、ホームの「入荷希望」の一覧に入ります。ほかの端末にも出ます。','もう一度押すと外れます。入荷しても自動では外れません。入れた後に在庫が増えると、ホームのカードに赤い丸が付きます。外すと消えます。']],
   ['在庫を増やす・減らす',['品目ページの在庫の「＋」「−」を1回押すと、1つ変わります。押した時点で保存されます。','減らした数はすべて「販売数」、増やした数は「入荷数」に数えます。破損や数え間違いで減らした分も、販売数に入ります。']],
   ['品目を登録する',['ホームの「商品」（一覧では「登録」）→「品目を追加」を押します。','写真は、1 全体・2 図柄・3 刻印の順に撮ります。1枚目が一覧の表紙になります。','必須の欄はありません。分からない欄は空のまま保存でき、後から「要確認」で探せます。','管理番号は自動で付きます。','カップ＆ソーサーは「形・用途・寸法（任意）」に、ソーサーの直径も入れられます。']],
   ['カップの形（リー・ピオニーなど）',()=>shapesHtml()],
