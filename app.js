@@ -786,7 +786,8 @@ function drawHome(reset){
   if(reset) main.scrollTop=0;
   main.querySelectorAll('[data-sel]').forEach(b=>b.onclick=()=>pickHome(b.dataset.sel));
   main.querySelectorAll('[data-dead]').forEach(b=>b.onclick=()=>{ home.dead=+b.dataset.dead; home.top=0; drawHome(true); });
-  main.querySelectorAll('[data-days]').forEach(b=>b.onclick=()=>{ home.days=+b.dataset.days; home.top=0; drawHome(true); });
+  main.querySelectorAll('[data-days]').forEach(b=>b.onclick=()=>{ home.days=+b.dataset.days; home.top=0; drawHome(!home.dash); });
+  main.querySelectorAll('[data-rk]').forEach(b=>b.onclick=()=>{ home.rk=b.dataset.rk; drawHome(); });
   main.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>go('/i/'+b.dataset.go));
   document.getElementById('hretry')?.addEventListener('click',()=>{ home.err=''; drawHome(); loadHomeLog(); });
 }
@@ -804,33 +805,37 @@ const hHead=(t,n,seg='')=>`<div class="hhd"><h1>${esc(t)}</h1><span class="num">
 const hNote=t=>`<p class="hnote">${t}</p>`;
 const tabs=(name,opts,cur)=>`<div class="htab" role="group">${opts.map(([v,t])=>`<button type="button" data-${name}="${v}" aria-pressed="${String(v)===String(cur)}">${t}</button>`).join('')}</div>`;
 const SAMPLE = MOCK ? hNote('在庫の動きと日数は見本です。実際の記録ではありません') : '';
-// ホーム：今月の販売利益、2列のカード、件数の付いた行の順に並べる
+// ホーム：ランキングの窓、2列のカード、件数の付いた行の順に並べる
 const dsvg = d => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
+const chkN = () => state.items.filter(checkOf).length;
 const DASH=[   // [印, 名前, 補足, 目立たせるか, 絵]
   ['add','商品','登録・追加',0,'<path d="M3 8h3.5l2-3h7l2 3H21v11H3z"/><circle cx="12" cy="13" r="3.6"/>'],
   ['all','在庫',()=>`全${state.items.length}品目`,0,'<path d="M4 8l8-4 8 4v8l-8 4-8-4z"/><path d="M4 8l8 4 8-4M12 12v8"/>'],
   ['brand','ブランド',()=>`${brandsNow().length}ブランド`,0,'<path d="M4 8l3-4h10l3 4-8 12z"/><path d="M4 8h16M9 8l3 12 3-12"/>'],
   ['kind','種別','カップ・皿など',0,'<path d="M4 8h12v4a6 6 0 0 1-12 0zM16 9h2a2.5 2.5 0 0 1 0 5h-2.4M3 20h14"/>'],
-  ['down','ランキング','販売・入荷・在庫',0,'<path d="M4 20h16M6 20v-6h3v6M10.5 20V6h3v14M15 20v-9h3v9"/>'],
+  ['chk','要確認',()=>`${chkN()}件`,()=>chkN()>0,'<path d="M12 4l9 16H3z"/><path d="M12 10v5M12 17.4v.1"/>'],
   ['shelf','写真棚','シリーズを写真で',0,'<rect x="4" y="4" width="7" height="7" rx="1"/><rect x="13" y="4" width="7" height="7" rx="1"/><rect x="4" y="13" width="7" height="7" rx="1"/><rect x="13" y="13" width="7" height="7" rx="1"/>'],
   ['cam','写真で探す','似た器を探す',0,'<path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4"/><circle cx="12" cy="12" r="3.6"/>'],
   ['low','補充の候補',()=>home.log?`${lowItems().length}品目`:'…',()=>!!home.log&&lowItems().length>0,'<path d="M5 12a7 7 0 0 1 12-5l2 2M19 12a7 7 0 0 1-12 5l-2-2"/><path d="M19 4v5h-5M5 20v-5h5"/>'],
   ['mov','動いた品',()=>home.log?`30日で${home.log.filter(l=>l.t>=+agoDays(29)&&hItem(l.item_id)).length}件`:'…',0,'<path d="M4 8h14l-3.5-3.5M20 16H6l3.5 3.5"/>'],
   ['chg','値段の変更',()=>home.pr?`30日で${home.pr.filter(l=>hItem(l.item_id)).length}件`:'…',0,'<circle cx="12" cy="12" r="8.5"/><path d="M8.5 7l3.5 5 3.5-5M12 12v5.5M9 12.5h6M9 15h6"/>']];
-const DASH_ST=['chk','zero','dead','dup','noph','new'], DASH_ETC=[['man','取り扱い説明書'],['form','出品文の定型文'],['out','データを書き出す（控え）'],['menu','設定・控え']];
+const DASH_ST=['zero','dead','dup','noph','new'], DASH_ETC=[['man','取り扱い説明書'],['form','出品文の定型文'],['out','データを書き出す（控え）'],['menu','設定・控え']];
 const openPanel = v => { home.sel='all'; home.kind=''; home.top=0; home.panel=v; go('/l'); };
-const DASH_DO={ add:()=>addMenu(), all:()=>{ home.panel=''; pickHome('all'); }, brand:()=>openPanel('b'), kind:()=>openPanel('k'), shelf:()=>{ state.brand=0; go('/c'); }, cam:()=>photoSourceMenu(), man:()=>manualSheet(), form:()=>settingsSheet(), out:()=>exportSheet(), menu:()=>menu() };
-for(const k of ['down','low','mov','chg',...DASH_ST]) DASH_DO[k]=()=>{ home.panel=''; pickHome(k); };
-// 今月減った数 ×（登録の売値 − 買値）。実際の売上ではなく目安。値段が空欄の品は入れない
-function monthGain(){
-  const d=new Date(), from=+new Date(d.getFullYear(),d.getMonth(),1), o={ n:0, yen:0, skip:0 };
-  for(const l of home.log) if(l.t>=from && l.delta<0){ const it=hItem(l.item_id); if(!it) continue; o.n-=l.delta; const m=margin(it); if(m==null) o.skip-=l.delta; else o.yen-=l.delta*m; }
-  return { ...o, late:!MOCK && +LOG_FROM>from };
+const DASH_DO={ rank:()=>{ home.panel=''; pickHome(home.rk||'down'); }, add:()=>addMenu(), all:()=>{ home.panel=''; pickHome('all'); }, brand:()=>openPanel('b'), kind:()=>openPanel('k'), shelf:()=>{ state.brand=0; go('/c'); }, cam:()=>photoSourceMenu(), man:()=>manualSheet(), form:()=>settingsSheet(), out:()=>exportSheet(), menu:()=>menu() };
+for(const k of ['chk','low','mov','chg',...DASH_ST]) DASH_DO[k]=()=>{ home.panel=''; pickHome(k); };
+// ランキングの行。ホームの窓は先頭の数行だけ、一覧は上位50品目
+const place=list=>{ let no=0, prev; return list.map((x,j)=>{ if(x.n!==prev){ no=j+1; prev=x.n; } return { ...x, no }; }); };   // 同じ数は同じ順位
+const daysSw = () => `<span class="hsw">${[7,30,90,150].map(d=>`<button type="button" data-days="${d}" aria-pressed="${d===home.days}">${d}日</button>`).join('')}</span>`;
+function rankBody(k, max=50){
+  const sort=l=>place(l.sort((a,b)=>b.n-a.n||String(a.it.code).localeCompare(b.it.code)).slice(0,max));
+  if(k==='most') return sort(state.items.filter(i=>i.stock>0).map(it=>({ it, n:it.stock }))).map(({it,n,no})=>hRow(it,{ no, v:n, w:`売 ${yen(it.sell)}` })).join('');
+  if(!home.log) return home.err?`<p class="hnote">記録を読み込めませんでした：${esc(home.err)}<button type="button" class="linkbtn" id="hretry">もう一度読み込む</button></p>`:hNote('読み込んでいます…');
+  const l=sort([...(k==='down'?outOf:inOf)(home.log,home.days)].map(([id,n])=>({ it:hItem(id), n })).filter(x=>x.it));
+  return SAMPLE+(!MOCK && agoDays(home.days-1)<LOG_FROM ? hNote(`在庫の記録は${md(LOG_FROM)}からです。それより前の動きは入っていません`) : '')+(l.length?l.map(({it,n,no})=>hRow(it,{ no, v:n, w:`残り ${it.stock??'未'}` })).join(''):hNote(`この${home.days}日間に${k==='down'?'売れた':'入荷した'}品はありません`));
 }
 function homeTop(){
-  const g=home.log?monthGain():null, v=x=>typeof x==='function'?x():x;
-  const note=!g ? (home.err?'記録を読み込めませんでした':'読み込んでいます…') : `販売 ${g.n}点${g.skip?`（うち${g.skip}点は値段が空欄で未計算）`:''}・登録の売値−買値で計算${g.late?`・${md(LOG_FROM)}からの記録`:''}`;
-  return `<div class="dsh"><h1 class="vh">ホーム</h1><section class="dsum"><div><span>今月の販売利益<em>目安</em></span><b class="num">${g?yen(g.yen):'—'}</b></div><p>${MOCK?'見本の数字です。':''}${note}</p></section>
+  const v=x=>typeof x==='function'?x():x, k=home.rk||'down';
+  return `<div class="dsh"><h1 class="vh">ホーム</h1><section class="drk"><div class="hhd"><h2>ランキング</h2>${k==='most'?'':daysSw()}</div>${tabs('rk',RANKS,k)}<div>${rankBody(k,5)}</div><button type="button" class="dall" data-do="rank">上位50品目を見る${ICON.next}</button></section>
     <div class="dgr">${DASH.map(([k,t,s,w,i])=>{ const on=v(w); return `<button type="button" data-do="${k}">${dsvg(i)}${on?'<i class="dot"></i>':''}<span><b>${t}</b><small class="${on?'red':''}">${v(s)}</small></span></button>`; }).join('')}</div></div>
     <div class="dls">${DASH_ST.map(k=>{ const [,t,n,w]=HOME_ST.find(x=>x[0]===k), c=n(); return `<button type="button" data-do="${k}"><span>${t}</span><b class="num ${w&&c?'warn':c?'':'nil'}">${c}</b>${ICON.next}</button>`; }).join('')}</div>
     <div class="dls">${DASH_ETC.map(([k,t])=>`<button type="button" data-do="${k}"><span>${t}</span>${ICON.next}</button>`).join('')}</div>`;
@@ -858,9 +863,9 @@ function homeList(){
   if(k==='new') return plain('今日の登録',I.filter(isNew).sort((a,b)=>b.created_at<a.created_at?-1:1),undefined,'今日登録した品目はありません');
   // ここから在庫の記録を使う
   const rank=isRank(k), titles={ mov:'動いた品', dead:'デッド在庫', low:'補充の候補' }, tab=rank?tabs('sel',RANKS,k):k==='dead'?tabs('dead',DEADS.map(d=>[d,`${d}日`]),home.dead):'';
-  const place=list=>{ let no=0, prev; return list.map((x,j)=>{ if(x.n!==prev){ no=j+1; prev=x.n; } return { ...x, no }; }); };   // 同じ数は同じ順位
-  if(k==='most'){ const l=place(I.filter(i=>i.stock>0).map(it=>({ it, n:it.stock })).sort((a,b)=>b.n-a.n||String(a.it.code).localeCompare(b.it.code)).slice(0,50)); return hHead('ランキング','上位50品目',tab)+l.map(({it,n,no})=>hRow(it,{ no, v:n, w:`売 ${yen(it.sell)}` })).join(''); }
-  const head=(n,extra='')=>hHead(rank?'ランキング':titles[k],n,tab+extra);
+  if(k==='most') return hHead('ランキング','上位50品目',tab)+rankBody(k);
+  if(rank) return `<div class="hhd"><h1>ランキング</h1>${daysSw()}</div>${tab}`+rankBody(k);
+  const head=(n,extra='')=>hHead(titles[k],n,tab+extra);
   if(!home.log) return head('')+(home.err?`<p class="hnote">記録を読み込めませんでした：${esc(home.err)}<button type="button" class="linkbtn" id="hretry">もう一度読み込む</button></p>`:hNote('読み込んでいます…'));
   if(k==='dead'){
     const l=deadItems(home.dead), from=new Date(LOG_FROM); from.setDate(from.getDate()+home.dead);
@@ -870,10 +875,6 @@ function homeList(){
   }
   if(k==='low'){ const l=lowItems(); return head(`${l.length}品目`)+SAMPLE+hNote('この30日で2点以上売れ、残りが販売数以下の品です')+(l.length?l.map(({it,out})=>hRow(it,{ v:`残り ${it.stock}`, sm:1, w:`30日の販売 ${out}` })).join(''):hNote('今はありません。在庫の記録がたまると出てきます')); }
   if(k==='mov'){ const l=home.log.filter(x=>x.t>=+agoDays(29)).map(x=>({ ...x, it:hItem(x.item_id) })).filter(x=>x.it); return head('この30日')+SAMPLE+(l.length?l.map(x=>hRow(x.it,{ v:signed(x.delta), w:`${x.after==null?'':`残り ${x.after}・`}${whenLabel(x.at)}` })).join(''):hNote('この30日、在庫の増減はありません')); }
-  const flow=(k==='down'?outOf:inOf)(home.log,home.days);
-  const l=place([...flow].map(([id,n])=>({ it:hItem(id), n })).filter(x=>x.it).sort((a,b)=>b.n-a.n||String(a.it.code).localeCompare(b.it.code)).slice(0,50));
-  const sw=`<span class="hsw">${[7,30,90,150].map(d=>`<button type="button" data-days="${d}" aria-pressed="${d===home.days}">${d}日</button>`).join('')}</span>`;
-  return `<div class="hhd"><h1>ランキング</h1>${sw}</div>${tab}`+SAMPLE+(!MOCK && agoDays(home.days-1)<LOG_FROM ? hNote(`在庫の記録は${md(LOG_FROM)}からです。それより前の動きは入っていません`) : '')+(l.length?l.map(({it,n,no})=>hRow(it,{ no, v:n, w:`残り ${it.stock??'未'}` })).join(''):hNote(`この${home.days}日間に${k==='down'?'売れた':'入荷した'}品はありません`));
 }
 let homeSeq=0;
 async function loadHomeLog(top=0){   // 在庫の記録は一覧と別に読む（遅くても検索やブランドはすぐ使える）
@@ -1476,7 +1477,7 @@ const MANUAL=[
   ['カップの形（リー・ピオニーなど）',()=>shapesHtml()],
   ['直す・消す',['品目ページ右上の鉛筆を押すと、編集できます。直したら「保存」を押してください。','削除は編集画面の一番下です。消すと元に戻せません。']],
   ['出品文を作る',['品目ページの「出品用の説明文」を開きます。','実物を見て、商品の状態・裏印・付属品を選ぶと、説明文をコピーできます。','店舗共通の文は、左のメニューの「設定・控え」→「出品文の定型文」で決めます。']],
-  ['ホームの「今月の販売利益」',['今月減らした数に、登録の売値と買値の差を掛けた目安です。実際に売れた値段、手数料、送料は入っていません。','破損などで減らした分も入ります。値段が空欄の品は入りません。']],
+  ['ホームのランキング',['販売数・入荷数・在庫数の上位5品目が出ます。「上位50品目を見る」で続きを見られます。','「7日」「30日」「90日」「150日」で、数える期間を変えられます。']],
   ['左のメニュー（≡）',[['出し方・しまい方','ホームの左上の「≡」で出し入れします。スマホでは、選ぶか、外側を押すと格納します'],['ランキング','販売数・入荷数・在庫数の上位50品目。販売数と入荷数は、7日・30日・90日・150日で切り替えられます'],['動いた品','この30日に在庫が増減した品'],['デッド在庫',`${DEADS[0]}日以上、在庫が動いていない品`],['補充の候補','この30日で2点以上売れ、残りが販売数以下の品'],['今日の登録','今日登録した品'],['在庫なし','在庫が0の品'],['要確認','空欄がある品と、要確認のメモがある品'],['値段の変更','この30日に基本の値段を変えた品'],['見分け','入力内容が同じで、区別がつかない品'],['写真なし','写真が付いていない品'],['写真棚','シリーズの写真が並ぶカタログ。ブランドを選んでいれば、そのブランドから開きます'],['設定・控え','最新の状態にする、出品文の定型文、データの書き出しなど']]],
   ['控えを取る',['左のメニューの「設定・控え」→「データを書き出す（控え）」で保存します。「全データ」は控え用、「CSV」は表計算用です。','写真の画像は入りません。']],
   ['困った時',[['新しい画面にならない','アプリを一度閉じて、開き直します'],['ほかの端末の変更が出ない','左のメニューの「設定・控え」→「最新の状態にする」を押します'],['合言葉を聞かれた','店の合言葉を入れます']]]];
