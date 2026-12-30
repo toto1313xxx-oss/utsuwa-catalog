@@ -268,6 +268,7 @@ function render(){
   const back = shown===key || (shown!==null && depthOf(key)<depthOf(shown));
   if(a==='i'){ if(shown==='#/'||shown==='#/l'){ viaHome=b; viaTo=shown.slice(1); } } else if(a!=='edit') viaHome='';   // ホームから開いた品目は、ホームへ戻す
   if((key==='#/'||key==='#/l') && shown==='#/c'){ state.q=''; home.fo=false; home.f={}; }
+  if((key==='#/' && shown==='#/l') || (key==='#/l' && shown==='#/')){ state.q=''; home.fo=false; home.f={}; }   // 端末の「戻る」でホームと一覧を行き来した時は、検索を閉じる
   shown=key; guard=null; if(a!=='edit') draft=null;
   if(a==='s' && b) viewSeries(b);
   else if(a==='i' && b) viewItem(b);
@@ -692,7 +693,8 @@ function inOf(log, days=30){
 }
 const lowItems = () => [...outOf(home.log||[])].map(([id,out])=>({ it:hItem(id), out })).filter(x=>x.it && x.it.stock!=null && x.out>=2 && x.it.stock<=x.out).sort((a,b)=>a.it.stock/a.out-b.it.stock/b.out||b.out-a.out||String(a.it.code).localeCompare(b.it.code));
 // 入荷希望に入れた後で在庫が増えた品（届いたので、希望から外す目安）
-const arrived = () => { const w=new Map(state.items.filter(wishOf).map(i=>[i.id,+new Date(wishOf(i))])); return new Set((home.log||[]).filter(l=>l.delta>0 && l.t>w.get(l.item_id)).map(l=>l.item_id)); };
+const arrived = () => { const w=new Map(state.items.filter(wishOf).map(i=>[i.id,+new Date(wishOf(i))])); if(!w.size) return new Set();
+  return new Set(settle((home.raw||[]).filter(l=>+new Date(l.created_at)>w.get(l.item_id))).filter(l=>l.delta>0).map(l=>l.item_id)); };   // 希望に入れる前の増減は混ぜない
 const bySeries = (a,b) => jaSort(seriesById(a.series_id)?.name||'',seriesById(b.series_id)?.name||'')||(a.sort||0)-(b.sort||0);
 const isNew = it => !!it.created_at && +new Date(it.created_at)>=+dayStart(new Date());
 // 最後に在庫が動いてからの日数。動いた記録がなければ登録日から、登録日も分からなければ記録を始めた日から数える
@@ -853,19 +855,19 @@ const PRICES=[['1','3千円未満',0,3e3],['2','3〜5千円',3e3,5e3],['3','5千
 const FACET={ color:i=>i.color&&i.color!=='-'?i.color:NOCOL, price:i=>i.sell==null?'':PRICES.find(p=>i.sell>=p[2]&&i.sell<p[3])?.[0]||'', kind:kindOf, brand:i=>String(seriesById(i.series_id)?.brand_id??'') };
 const cond = () => home.f ??= {};
 const finding = () => !!(home.fo || state.q.trim());
-const fHits = skip => { const f=cond(); return state.items.filter(i=>matches(i) && (!f.stock||i.stock>0) && Object.keys(FACET).every(k=>k===skip||!f[k]||FACET[k](i)===f[k])); };
-function fPanel(){
+const fHits = (skip, base=state.items.filter(matches)) => { const f=cond(); return base.filter(i=>(!f.stock||i.stock>0) && Object.keys(FACET).every(k=>k===skip||!f[k]||FACET[k](i)===f[k])); };
+function fPanel(base){   // base：言葉に合う品
   const f=cond(), all=k=>{ const m={}; for(const i of state.items){ const v=FACET[k](i); m[v]=(m[v]||0)+1; } return m; }, cs=all('color'), known=COLORS.map(c=>c[0]);
   const rows=[['color','色',[...known,...Object.keys(cs).filter(c=>c!==NOCOL&&!known.includes(c)),NOCOL].filter(c=>cs[c]).map(c=>[c,c])],['price','値段',PRICES],['kind','種別',KINDS],['brand','ブランド',brandsNow().map(b=>[String(b.id),shortB(b.name)])]];
   const on=rows.flatMap(([k,,L])=>f[k]?[[k,L.find(x=>x[0]===f[k])?.[1]||f[k]]]:[]);
-  return `<div class="fpn">${rows.map(([k,t,L])=>{ const m={}; for(const i of fHits(k)){ const v=FACET[k](i); m[v]=(m[v]||0)+1; }
+  return `<div class="fpn">${rows.map(([k,t,L])=>{ const m={}; for(const i of fHits(k,base)){ const v=FACET[k](i); m[v]=(m[v]||0)+1; }
     return `<div class="frw"><b>${t}</b><div class="fsc" data-row="${k}">${L.map(([v,n])=>`<button type="button" data-f="${k}" data-v="${esc(v)}" aria-pressed="${f[k]===v}" ${m[v]||f[k]===v?'':'disabled'}>${k==='color'&&v!==NOCOL?dot(v):''}${esc(n)}<small class="num">${m[v]||0}</small></button>`).join('')}</div></div>`; }).join('')}
     <div class="fon"><button type="button" class="fst" data-f="stock" data-v="1" aria-pressed="${!!f.stock}">在庫ありだけ</button>${on.map(([k,n])=>`<button type="button" class="fx" data-f="${k}" data-v="${esc(f[k])}" aria-label="${esc(n)}をやめる">${esc(n)}<i>×</i></button>`).join('')}${on.length+!!f.stock>1?'<button type="button" class="fcl" data-fclear>全部外す</button>':''}</div></div>`;
 }
 const fTile = i => { const p=i.photos?.[0], ph=photoUrl(p); return `<button type="button" class="ftl" data-go="${esc(i.id)}"><span class="ph ${ph?'':'empty'}" ${bgS(p)}>${ph?'':'器'}</span><b>${esc(seriesById(i.series_id)?.name||'')}</b><small>${esc(itemTitle(i))}</small><span class="ft num"><b>${yen(i.sell)}</b><i class="${i.stock===0?'zero':''}">在庫 ${i.stock??'未'}</i></span></button>`; };
 function homeFind(){
-  const row=home.fv==='row', np=i=>row||home.srt||photoUrl(i.photos?.[0])?0:1, hits=srtList(fHits().sort((a,b)=>np(a)-np(b)||bySeries(a,b))), N=home.fn||60, list=hits.slice(0,N);   // 写真で見る時の標準の並びは、写真のない品を後ろへ
-  return fPanel()+`<div class="hhd"><h1>検索結果</h1><span class="num" aria-live="polite">${hits.length}品目</span><span class="fvw" role="group" aria-label="見え方">${[['','写真'],['row','表']].map(([v,t])=>`<button type="button" data-fv="${v}" aria-pressed="${row===!!v}">${t}</button>`).join('')}</span></div>`+srtBar(hits.length)
+  const base=state.items.filter(matches), row=home.fv==='row', np=i=>row||home.srt||photoUrl(i.photos?.[0])?0:1, hits=srtList(fHits('',base).sort((a,b)=>np(a)-np(b)||bySeries(a,b))), N=home.fn||60, list=hits.slice(0,N);   // 写真で見る時の標準の並びは、写真のない品を後ろへ
+  return fPanel(base)+`<div class="hhd"><h1>検索結果</h1><span class="num" aria-live="polite">${hits.length}品目</span><span class="fvw" role="group" aria-label="見え方">${[['','写真'],['row','表']].map(([v,t])=>`<button type="button" data-fv="${v}" aria-pressed="${row===!!v}">${t}</button>`).join('')}</span></div>`+srtBar(hits.length)
     +(hits.length ? (row ? COLS+list.map(i=>hRow(i)).join('') : `<div class="fgr">${list.map(fTile).join('')}</div>`)+(hits.length>N?`<button type="button" class="dall" data-more>続きを見る（あと${hits.length-N}品目）</button>`:'') : hNote('見つかりません。言葉を変えるか、選んだ条件を外してください'));
 }
 function homeList(){
