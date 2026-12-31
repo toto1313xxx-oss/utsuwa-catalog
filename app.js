@@ -1347,7 +1347,7 @@ async function editItem(idq){
   form.onsubmit=async e=>{
     e.preventDefault(); if(up.busy()) return toast('写真を読み込み中です。少しお待ちください');
     const fd=new FormData(form), sv=document.getElementById('sv');
-    if(isNew && !it.photos.length && !['category','spec','buy','sell','memo','needs_check','code','color'].some(k=>String(fd.get(k)||'').trim())) return toast('まだ何も入力されていません。写真だけでも保存できます');
+    if(isNew && !it.photos.length && !['category','spec','buy','sell','memo','needs_check','code','color'].some(k=>String(fd.get(k)||'').trim())) return toast(fd.get('series_id')?'品目・値段・写真のどれかを入れると保存できます':'まだ何も入力されていません。写真だけでも保存できます');
     try{
       Object.assign(it, { series_id:fd.get('series_id'), category:fd.get('category').trim(), spec:fd.get('spec').trim(), buy: fd.get('buy')===''?null:+fd.get('buy'), sell: fd.get('sell')===''?null:+fd.get('sell'),
         stock: fd.get('stock')==='' ? null : Math.max(0,+fd.get('stock')), memo:fd.get('memo').trim(), needs_check:fd.get('needs_check').trim(), code:fd.get('code').trim(), color_est: (fd.get('color')===base.color ? !!base.color_est : false), color:fd.get('color') });
@@ -1377,6 +1377,9 @@ async function editItem(idq){
 }
 
 // シリーズが分からない品目の置き場所。ブランドだけ分かる時はそのブランドの、分からない時は「未分類」ブランドの「未分類」シリーズ
+// 一覧のために積んだ履歴に、一覧なしで着いた時（読み直し・「進む」）は1つ戻す。残すと「キャンセル」が1回で効かない
+const dropSpk = () => { if(history.state?.spk && !document.querySelector('.spk')) history.back(); };
+addEventListener('popstate',dropSpk); dropSpk();
 /* シリーズを写真から選ぶ。only があれば、そのブランドの分だけを出す。端末の「戻る」でも閉じるよう履歴を1つ積み、閉じる時に戻す。返り値：{id}・{make,name,brand}・取り消しは undefined */
 const serHay = s => { const b=brandById(s.brand_id), si=sInfo(s); return norm([s.name,b?.name,bInfo(b).en,b?.code,si.en,si.code,s.memo,...itemsOf(s.id).map(i=>i.code)].filter(Boolean).join(' ')); };
 function pickSeries(cur,only){ return new Promise(res=>{
@@ -1390,7 +1393,7 @@ function pickSeries(cur,only){ return new Promise(res=>{
     <div class="spk-b" id="spb" ${only?'hidden':''}></div><div class="toc-body" id="spl"></div>
     <div class="spk-f"><button type="button" class="btn ghost" data-none>分からない</button><button type="button" class="btn ghost" data-make>新しく作る</button></div>`;
   const $=x=>el.querySelector(x);
-  const finish=v=>{ if(!open) return; open=false; removeEventListener('popstate',onPop); el.remove(); document.body.style.overflow=''; res(v); };
+  const finish=v=>{ if(!open) return; open=false; removeEventListener('popstate',onPop); $app.inert=false; el.remove(); document.body.style.overflow=''; res(v); };
   let val, leaving=false; const onPop=()=>finish(val);
   const close=v=>{ if(leaving) return; leaving=true; val=v; history.back(); setTimeout(()=>finish(val),600); };
   el._close=()=>finish();
@@ -1415,7 +1418,7 @@ function pickSeries(cur,only){ return new Promise(res=>{
     else if('make' in t.dataset) close({ make:true, name:q.trim(), brand:bid });
     else if('x' in t.dataset) close(); };
   document.body.appendChild(el); document.body.style.overflow='hidden'; draw(); $('[data-x]').focus({ preventScroll:true });
-  history.pushState(null,'',location.hash); addEventListener('popstate',onPop);
+  $app.inert=true; history.pushState({ spk:1 },'',location.hash); addEventListener('popstate',onPop);
 }); }
 async function unsortedSeries(bid){
   const find=()=>{ const b=bid ? brandById(bid) : state.brands.find(b=>b.name===UNSORTED); return { b, s:b && state.series.find(s=>s.brand_id===b.id && s.name===UNSORTED) }; };
