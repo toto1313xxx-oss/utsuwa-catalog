@@ -240,6 +240,7 @@ const missingOf = it => { const s=seriesById(it.series_id); return [(!s||!named(
 // 要確認の理由：空欄（自動）と、人が書いたメモ。同じ内容なら1つだけ出す
 const checkOf = it => { const m=missingOf(it), memo=(it.needs_check||'').trim(); return [...new Set([m.length?`${m.join('・')}が空欄`:'', memo])].filter(Boolean).join('／'); };
 const margin = it => it.buy==null||it.sell==null ? null : it.sell-it.buy;
+const rateOf = it => { const m=margin(it); return m!=null && it.sell ? `${Math.round(m/it.sell*100)}%` : '—'; };   // 粗利率＝（売値−買値）÷売値
 const heroOf = s => s.hero_photo || itemsOf(s.id).find(i=>i.photos?.length)?.photos[0] || '';
 
 /* ---------- router ---------- */
@@ -1102,7 +1103,7 @@ function rowHtml(it, withSeries){
     <div class="info">
       ${sname?`<div class="sn">${esc(sname)}</div>`:''}
       <div class="t">${dot(it.color,it.color_est)}${esc(withSeries?itemTitle(it):(it.spec||it.category||'品目未入力'))}${checkOf(it)?` <span class="flag">要確認：${esc(checkOf(it))}</span>`:''}</div>
-      <div class="c num">${esc(it.code)}<span class="mgtag">粗利 ${yen(margin(it))}</span>${it.memo?'　'+esc(it.memo):''}</div>
+      <div class="c num">${esc(it.code)}<span class="mgtag">粗利率 ${rateOf(it)}</span>${it.memo?'　'+esc(it.memo):''}</div>
     </div>
     <div class="pline">
       <div class="prices num">
@@ -1150,7 +1151,7 @@ function viewItem(id){
   const it = state.items.find(i=>i.id===id); if(!it) return go('/');
   const s = seriesById(it.series_id);
   const ph = it.photos||[];
-  const mg = margin(it), rate = mg!=null && it.sell ? `${Math.round(mg/it.sell*100)}%` : '—', miss = missingOf(it);
+  const miss = missingOf(it);
   $app.innerHTML = `
   <header class="bar"><div class="bar-row">
     <button class="back" id="bk">${ICON.back}${viaHome===id?(viaTo==='/'?'ホーム':'一覧'):esc(s?.name||'戻る')}</button>
@@ -1171,7 +1172,7 @@ function viewItem(id){
     <div class="pricecard num">
       <div class="buy"><i>買値</i><b>${yen(it.buy)}</b></div>
       <div class="sell"><i>売値</i><b>${yen(it.sell)}</b></div>
-      <div class="wide"><i>粗利率</i><b>${rate}</b></div>
+      <div class="wide"><i>粗利率</i><b>${rateOf(it)}</b></div>
     </div>
     <div class="stockcard"><i>在庫</i>${stepHtml(it,true)}</div>
     ${hasItemInfo()?`<button type="button" class="wishb" id="wish"></button>`:''}
