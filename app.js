@@ -1176,7 +1176,6 @@ function viewItem(id){
     <div class="stockcard"><i>在庫</i>${stepHtml(it,true)}</div>
     ${hasItemInfo()?`<button type="button" class="wishb" id="wish"></button>`:''}
     <dl class="mng num" id="mng"></dl>
-    <section class="sgraph" id="sgraph"><div class="sgh"><h3>在庫の動き</h3></div><p class="sgn">読み込み中…</p></section>
     <section class="sgraph" id="pgraph"><div class="sgh"><h3>値段の推移</h3></div><p class="sgn">読み込み中…</p></section>
     ${it.memo?`<div class="note">${esc(it.memo)}</div>`:''}
     ${itemFacts(it)}
@@ -1239,42 +1238,6 @@ function itemPrice(id, L){   // L：値段の記録。表がない時は null、
   const cut=L.length>=PRICE_MAX ? +dayStart(L.at(-1).created_at)+DAY : 0;
   el.hidden=false; drawPrice(el,priceDays(it,L,Math.max(+(MOCK?agoDays(119):PRICE_FROM),it.created_at?+dayStart(it.created_at):0,cut))); }
 
-/* ---------- 在庫の折れ線：1日の終わりの在庫数を結ぶ ---------- */
-const graph={ days:30 };   // 選んだ期間は品目を移っても保つ
-function stockDays(it, L){   // 記録のある最初の日から今日まで。[{ t 日付, v 在庫 }]
-  const log=L.filter(l=>l.stock_after!=null).sort((a,b)=>a.created_at<b.created_at?-1:a.created_at>b.created_at?1:(a.id||0)-(b.id||0));
-  const today=dayStart(new Date()), known=dayStart(it.created_at ?? LOG_FROM), first=log.length ? dayStart(log[0].created_at) : today;
-  const d=new Date(Math.min(+known,+first,+today)), out=[]; let v=log.length ? Math.max(0,log[0].stock_after-log[0].delta) : it.stock, k=0;
-  for(; d<=today; d.setDate(d.getDate()+1)){ const end=new Date(d); end.setDate(end.getDate()+1); while(k<log.length && new Date(log[k].created_at)<end) v=log[k++].stock_after; out.push({ t:+d, v }); }
-  out[out.length-1].v=it.stock; return out;   // 今日は、いま画面に出ている在庫数
-}
-function drawGraph(it, L){
-  const el=document.getElementById('sgraph'); if(!el) return;
-  const head=t=>`<div class="sgh"><h3>在庫の動き</h3>${t}</div>`;
-  if(!L) return el.innerHTML=head('')+'<p class="sgn">記録を読み込めませんでした</p>';
-  if(it.stock==null) return el.innerHTML=head('')+'<p class="sgn">在庫数が未入力です。入力すると、ここに折れ線が出ます</p>';
-  const all=stockDays(it,L), opts=[[30,'30日'],[90,'90日'],[365,'1年']].filter(([d],i,a)=>!i||all.length>a[i-1][0]);   // 記録の長さを超える期間は出さない
-  const days=opts.some(o=>o[0]===graph.days) ? graph.days : opts[opts.length-1][0], P=all.slice(-days), n=P.length, last=P[n-1];
-  const W=Math.max(260,el.clientWidth-30), H=168, l=26, r=30, t=14, b=24, max=Math.max(1,...P.map(p=>p.v)), step=[1,2,5,10,20,50,100,200,500,1000,2000,5000].find(s=>max/s<=4)||Math.ceil(max/4), top=Math.ceil(max/step)*step;
-  const X=i=>n>1 ? l+(W-l-r)*i/(n-1) : l+(W-l-r)/2, Y=v=>t+(H-t-b)*(1-v/top), f=x=>x.toFixed(1), dl=p=>{ const d=new Date(p.t); return `${d.getMonth()+1}/${d.getDate()}`; };
-  const ln=P.map((p,i)=>`${i?'L':'M'}${f(X(i))} ${f(Y(p.v))}`).join(''), diff=last.v-P[0].v, moved=P.some((p,i)=>i&&p.v!==P[i-1].v);
-  const mid=n>4 ? [0,Math.round((n-1)/2),n-1] : n>1 ? [0,n-1] : [0];
-  const base=`今<b class="num">${last.v}</b>点${n>1?`<span class="num">（${dl(P[0])}から ${diff?signed(diff):'±0'}）</span>`:''}`;
-  let ticks=''; for(let v=0;v<=top;v+=step) ticks+=`<line class="gl" x1="${l}" x2="${f(W-r)}" y1="${f(Y(v))}" y2="${f(Y(v))}"/><text x="${l-8}" y="${f(Y(v)+4)}" text-anchor="end">${v}</text>`;
-  el.innerHTML=head(opts.length>1?`<div class="htab" role="group" aria-label="期間">${opts.map(([d,s])=>`<button type="button" data-g="${d}" aria-pressed="${d===days}">${s}</button>`).join('')}</div>`:'')+`<p class="sgr" aria-live="polite">${base}</p>
-  <svg viewBox="0 0 ${W} ${H}" tabindex="0" role="img" aria-label="在庫の折れ線。${dl(P[0])}は${P[0].v}点、今日は${last.v}点">${ticks}
-    ${mid.map((i,k)=>`<text x="${f(X(i))}" y="${H-5}" text-anchor="${n===1?'middle':k===0?'start':i===n-1?'end':'middle'}">${i===n-1?'今日':dl(P[i])}</text>`).join('')}
-    ${n>1?`<path class="ar" d="${ln}L${f(X(n-1))} ${f(Y(0))}L${f(X(0))} ${f(Y(0))}Z"/><path class="ln" d="${ln}"/>`:''}
-    <g class="cur" visibility="hidden"><line class="ch" y1="${t}" y2="${H-b}"/><circle class="pt" r="5"/></g><circle class="pt" cx="${f(X(n-1))}" cy="${f(Y(last.v))}" r="5"/><text class="now" x="${f(X(n-1)+9)}" y="${f(Y(last.v)+5)}">${last.v}</text></svg>
-  ${moved?'':`<p class="sgn">${n>1?`${dl(P[0])}から在庫は動いていません`:'在庫が動くと、ここに線が伸びます'}</p>`}${MOCK?'<p class="sgn">この線は見本です。実際の記録ではありません</p>':''}`;
-  el.querySelectorAll('[data-g]').forEach(x=>x.onclick=()=>{ graph.days=+x.dataset.g; drawGraph(it,L); });
-  const svg=el.querySelector('svg'), cur=el.querySelector('.cur'), rd=el.querySelector('.sgr'); let at=n-1;
-  const show=i=>{ at=Math.min(n-1,Math.max(0,i)); const p=P[at], q=P[at-1]; cur.setAttribute('visibility','visible'); cur.children[0].setAttribute('x1',X(at)); cur.children[0].setAttribute('x2',X(at)); cur.children[1].setAttribute('cx',X(at)); cur.children[1].setAttribute('cy',Y(p.v)); rd.innerHTML=`<span class="num">${md(new Date(p.t))}</span><b class="num">${p.v}</b>点${q&&q.v!==p.v?`<span class="num">（${signed(p.v-q.v)}）</span>`:''}`; };
-  const hide=()=>{ cur.setAttribute('visibility','hidden'); rd.innerHTML=base; at=n-1; };
-  const mv=e=>{ const R=svg.getBoundingClientRect(); show(n>1 ? Math.round(((e.clientX-R.left)*W/R.width-l)/(W-l-r)*(n-1)) : 0); };
-  svg.onpointerdown=mv; svg.onpointermove=e=>{ if(e.pointerType==='mouse'||e.buttons) mv(e); }; svg.onpointerleave=e=>{ if(e.pointerType==='mouse') hide(); }; svg.onblur=hide;   // 指で触れた日は、離しても残す
-  svg.onkeydown=e=>{ const k={ ArrowLeft:-1, ArrowRight:1 }[e.key]; if(k){ e.preventDefault(); show(at+k); } };
-}
 // 品目ごとの在庫の買値合計と、最近の動き。A：在庫の記録（まだ読めていない時は undefined）
 function drawMng(it, A){
   const el=document.getElementById('mng'); if(!el) return;
@@ -1293,10 +1256,10 @@ async function loadPrices(id){
 async function loadHist(id){
   const el=document.getElementById('hist'); if(!el) return;
   try{
-    const A = await api.log(id), L = A.slice(0,30), it=itemById(id); if(!it || !el.isConnected) return;   // 一覧は新しい30件、折れ線は全部
-    drawGraph(it, A); drawMng(it, A);
+    const A = await api.log(id), L = A.slice(0,30), it=itemById(id); if(!it || !el.isConnected) return;   // 履歴に出すのは新しい30件
+    drawMng(it, A);
     el.innerHTML = L.length ? `<ul>${L.map(l=>`<li><span>${esc(new Date(l.created_at).toLocaleString('ja-JP',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}))}</span><span class="num"><span class="d ${l.delta>0?'plus':'minus'}">${l.delta>0?'+':''}${l.delta}</span>　→ ${l.stock_after}</span></li>`).join('')}</ul>` : '<div class="muted">まだ履歴はありません</div>';
-  }catch(e){ el.innerHTML='<div class="muted">履歴を読み込めませんでした</div>'; const it=itemById(id); if(it) drawGraph(it, null); }
+  }catch(e){ el.innerHTML='<div class="muted">履歴を読み込めませんでした</div>'; }
 }
 
 /* ---------- edit item ---------- */
