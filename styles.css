@@ -832,3 +832,8 @@ main.hml{flex:1;min-height:0;max-width:none;width:100%;margin:0;padding:0 0 var(
 @media(max-width:350px){.mrd{column-gap:6px}.mrd b{font-size:15px}.mk{gap:4px}.mk small{font-size:11px}.mrd>.num{min-width:0}}
 #pgraph .htab button{width:auto;min-width:0;padding:0 9px}
 @media(max-width:350px){#pgraph .htab button{padding:0 6px;font-size:12px}}
+
+/* 控えから戻す品目の一覧 */
+.rsr{display:flex;align-items:center;gap:12px;min-height:56px;padding:8px 2px;border-bottom:1px solid var(--line)}
+.rsr input{flex:none;width:22px;height:22px;margin:0;accent-color:var(--navy)}
+.rsr span{min-width:0;display:flex;flex-direction:column;line-height:1.4}.rsr b{font-size:15px;color:var(--ink)}.rsr small{font-size:12.5px;color:#5B6072;overflow-wrap:anywhere}

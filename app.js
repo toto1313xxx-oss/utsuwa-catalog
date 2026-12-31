@@ -97,7 +97,7 @@ function mockApi(){
     async saveItem(it){ const x=db.items.find(i=>i.id===it.id); if(x){ if(x.buy!==it.buy||x.sell!==it.sell) (db.plog??=[]).unshift({ item_id:x.id, buy_from:x.buy, buy_to:it.buy, sell_from:x.sell, sell_to:it.sell, created_at:new Date().toISOString() }); Object.assign(x, it); } else db.items.push(it={ ...it, created_at:new Date().toISOString() }); this._save(); return it; },
     async setStock(){},
     async setWish(id,on){ const it=db.items.find(i=>i.id===id), info={ ...it.info }; if(on) info.wish=new Date().toISOString(); else delete info.wish; it.info=info; this._save(); return structuredClone(info); },
-    async exportAll(){ return { brands:db.brands, series:db.series, items:db.items, stock_log:db.log, app_settings:[] }; },
+    async exportAll(){ return { brands:db.brands, series:db.series, items:db.items, stock_log:db.log, price_log:db.plog||[], app_settings:[] }; },
     async deleteItem(id){ db.items=db.items.filter(i=>i.id!==id); this._save(); },
     async saveSeries(s){ const x=db.series.find(y=>y.id===s.id); if(x) Object.assign(x, s); else db.series.push(s); this._save(); return s; },
     async deleteSeries(id){ db.series=db.series.filter(s=>s.id!==id); db.items=db.items.filter(i=>i.series_id!==id); this._save(); },
@@ -117,6 +117,7 @@ async function supaApi(){
   const sb = createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth:{ persistSession:true, autoRefreshToken:true } });
   const chk = ({data,error}) => { if(error) throw error; return data; };
   // サーバーは1回に最大1000件しか返さないので、最後まで続けて読む
+  const pend = new Map();   // 反映されたか分からない在庫の±（品目と向き → 印）。読み直して今の数が分かったら捨てる
   const allRows = async (t,...keys) => { const out=[]; for(;;){ let q=sb.from(t).select('*'); keys.forEach(k=>q=q.order(k)); const r=chk(await q.range(out.length,out.length+999)); out.push(...r); if(r.length<1000) return out; } };
   return {
     sb,
@@ -124,10 +125,19 @@ async function supaApi(){
     async login(pass){ const { error } = await sb.auth.signInWithPassword({ email: CFG.staffEmail, password: pass }); if(error) throw error; },
     async logout(){ await sb.auth.signOut({ scope:'local' }); },   // 既定(global)だと共通アカウントの全端末がログアウトされる
     async load(){
+      const old=[...pend];
       const [brands,series,items] = await Promise.all(['brands','series','items'].map(t=>allRows(t,'sort','id')));
+      old.forEach(([k,v])=>{ if(pend.get(k)===v) pend.delete(k); });
       return { brands, series, items };
     },
-    async adjust(id,d){ return chk(await sb.rpc('adjust_stock',{ p_item:id, p_delta:d })); },
+    async adjust(id,d){   // 1回押すごとに印を付けて送る。通信が切れて送り直しても、同じ印は1度しか数えない
+      const k=id+':'+d, key=pend.get(k)||crypto.randomUUID(); pend.set(k,key);
+      for(let n=1;;n++){
+        const r=await Promise.race([sb.rpc('adjust_stock_once',{ p_item:id, p_delta:d, p_key:key }), new Promise(ok=>setTimeout(()=>ok({ error:new Error('network timeout') }),8000))]).catch(error=>({ error }));
+        if(!r.error){ pend.delete(k); return r.data; }
+        if(r.error.code){ pend.delete(k); throw r.error; }   // 通信ではなく、サーバーが断った時
+        if(n>2) throw r.error;   // 印は残す。次に同じボタンを押した時に使う
+        await new Promise(ok=>setTimeout(ok,600*n)); } },
     async recent(since){ const out=[]; for(;;){ const r=chk(await sb.from('stock_log').select('id,item_id,delta,stock_after,created_at').gte('created_at',since).order('created_at',{ascending:false}).order('id',{ascending:false}).range(out.length,out.length+999)); out.push(...r); if(r.length<1000) return out; } },
     async pricesSince(t){ const {data,error}=await sb.from('price_log').select('*').gte('created_at',t).order('created_at',{ascending:false}).limit(1000); if(error){ if(['42P01','PGRST205'].includes(error.code)) return null; throw error; } return data; },
     async prices(id){ const {data,error}=await sb.from('price_log').select('*').eq('item_id',id).order('created_at',{ascending:false}).limit(100); if(error){ if(['42P01','PGRST205'].includes(error.code)) return null; throw error; } return data; },   // 表がまだない時は null
@@ -146,8 +156,8 @@ async function supaApi(){
       const cur = chk(await sb.from('items').select('stock').eq('id',id).single()).stock;
       if(cur===to) return;
       if(cur!==from) throw stockConflict(cur);
-      if(to===null) chk(await sb.from('items').update({ stock:null }).eq('id',id));
-      else chk(await sb.rpc('adjust_stock',{ p_item:id, p_delta:to-(cur||0) }));
+      if(to===null || cur===null) chk(await sb.rpc('set_stock_blank',{ p_item:id, p_from:cur, p_to:to }));   // 空欄との行き来は、入荷・販売に数えない
+      else chk(await sb.rpc('adjust_stock',{ p_item:id, p_delta:to-cur }));
     },
     async setWish(id,on){ const info={ ...iInfo(chk(await sb.from('items').select('info').eq('id',id).single())) }; if(on) info.wish=new Date().toISOString(); else delete info.wish; return chk(await sb.from('items').update({ info }).eq('id',id).select('info').single()).info; },
     async deleteItem(id){ chk(await sb.from('items').delete().eq('id',id)); },
@@ -167,8 +177,21 @@ async function supaApi(){
     async settings(){ const { data, error } = await sb.from('app_settings').select('key,value'); if(error) return {}; return Object.fromEntries((data||[]).map(r=>[r.key,r.value])); },   // 表が無いDBでは空
     async setSetting(k,v){ chk(await sb.from('app_settings').upsert({ key:k, value:v })); },
     async exportAll(){
-      const [brands,series,items,stock_log,app_settings] = await Promise.all([allRows('brands','id'),allRows('series','id'),allRows('items','id'),allRows('stock_log','id'),allRows('app_settings','key')]);
-      return { brands, series, items, stock_log, app_settings };
+      const [brands,series,items,stock_log,price_log,app_settings] = await Promise.all([allRows('brands','id'),allRows('series','id'),allRows('items','id'),allRows('stock_log','id'),allRows('price_log','id'),allRows('app_settings','key')]);
+      return { brands, series, items, stock_log, price_log, app_settings };
+    },
+    async restore(d, ids){   // 控えにあって今は無い品目だけを足す。今ある品目には触れない。途中で切れても、もう一度押せば続きから戻る
+      const now=await this.load(), put=async(t,rows)=>{ for(let k=0;k<rows.length;k+=200) chk(await sb.from(t).upsert(rows.slice(k,k+200),{ onConflict:'id', ignoreDuplicates:true })); };
+      const S=new Map(d.series.map(s=>[s.id,s])), B=new Map(d.brands.map(b=>[b.id,b])), codes=new Set(now.items.map(i=>i.code)), have=new Set(now.items.map(i=>i.id));
+      const bMap=new Map(now.brands.map(b=>[b.id,b.id])), sMap=new Map(now.series.map(s=>[s.id,s.id])), nb=[], ns=[], ni=[], skip=[];
+      for(const i of d.items){ if(!ids.has(i.id)||have.has(i.id)) continue;
+        const s=S.get(i.series_id), b=B.get(s?.brand_id); if(!s||!b||codes.has(i.code)){ skip.push(i.code); continue; }   // 同じ番号が別の品で使われている
+        if(!bMap.has(b.id)){ const x=now.brands.find(y=>y.name===b.name||y.code===b.code); bMap.set(b.id,x?x.id:b.id); if(!x) nb.push(b); }
+        if(!sMap.has(s.id)){ const bid=bMap.get(b.id), x=now.series.find(y=>y.brand_id===bid&&y.name===s.name); sMap.set(s.id,x?x.id:s.id); if(!x) ns.push({ ...s, brand_id:bid }); }   // 同じ名前で作り直してあれば、そこへ入れる
+        ni.push({ ...i, series_id:sMap.get(s.id) }); }
+      await put('brands',nb); await put('series',ns); await put('items',ni);
+      const all=new Set([...ni.map(i=>i.id),...[...ids].filter(x=>have.has(x))]); await put('stock_log',d.stock_log.filter(l=>all.has(l.item_id)));
+      return { n:ni.length, skip };
     },
     async upload(ph){   // ph = { blob, path }。押し直しても同じ名前で送るので、二重に保管されない
       ph.path ||= `${new Date().toISOString().slice(0,7)}/${crypto.randomUUID()}.jpg`;
@@ -259,8 +282,9 @@ window.addEventListener('hashchange', async ()=>{
 });
 function route(){ const p = location.hash.replace(/^#\/?/,'').split('/'); return p; }
 const depthOf = h => /^#\/?edit\//.test(h) ? 4 : /^#\/?i\//.test(h) ? 3 : /^#\/?s\//.test(h) ? 2 : /^#\/?c(\/|$)/.test(h) ? 1 : /^#\/?l$/.test(h) ? .5 : 0;   // #/ ホーム、#/l 一覧
+const leaveEdit = h => { if(editFrom===h) history.back(); else location.replace(h); };   // 保存後に元の画面へ。同じ画面を履歴に2つ並べない
 const keyOf = h => depthOf(h) ? h : '#/';
-const scrollPos = new Map(); let shown=null, viaHome='', viaTo='/';   // 画面ごとの表示位置。奥の画面から戻った時だけ元の位置に戻す
+const scrollPos = new Map(); let shown=null, viaHome='', viaTo='/', editFrom='';   // 画面ごとの表示位置。奥の画面から戻った時だけ元の位置に戻す
 
 function render(){
   if(!state.loaded) return;
@@ -270,6 +294,7 @@ function render(){
   if(a==='i'){ if(shown==='#/'||shown==='#/l'){ viaHome=b; viaTo=shown.slice(1); } } else if(a!=='edit') viaHome='';   // ホームから開いた品目は、ホームへ戻す
   if((key==='#/'||key==='#/l') && shown==='#/c'){ state.q=''; home.fo=false; home.f={}; }
   if((key==='#/' && shown==='#/l') || (key==='#/l' && shown==='#/')){ state.q=''; home.fo=false; home.f={}; }   // 端末の「戻る」でホームと一覧を行き来した時は、検索を閉じる
+  if(a==='edit' && !/^#\/?edit\//.test(shown||'')) editFrom=shown||'';   // 編集を開いた元の画面
   shown=key; guard=null; if(a!=='edit') draft=null;
   if(a==='s' && b) viewSeries(b);
   else if(a==='i' && b) viewItem(b);
@@ -607,7 +632,7 @@ function drawResults(){
     .filter(t => !filtering || t.hit.length || (state.q && !state.cat && !anyFlag() && !state.color && !state.kind && norm(t.s.name).includes(nq)));
   tiles = sortedTiles(tiles);
   const hits = filtering ? brandItems.filter(matches) : [];
-  if(state.sort==='sell') hits.sort((a,b)=>(b.sell??-1)-(a.sell??-1)); else if(state.sort==='low') hits.sort((a,b)=>(a.sell??1e12)-(b.sell??1e12)); else if(state.sort==='kanad') hits.sort((a,b)=>jaSort(seriesById(b.series_id).name,seriesById(a.series_id).name)||a.sort-b.sort); else if(state.sort==='stock') hits.sort((a,b)=>(b.stock||0)-(a.stock||0)); else hits.sort((a,b)=>jaSort(seriesById(a.series_id).name,seriesById(b.series_id).name)||a.sort-b.sort);
+  if(state.sort==='sell') hits.sort((a,b)=>(b.sell??-1)-(a.sell??-1)); else if(state.sort==='low') hits.sort((a,b)=>(a.sell??1e12)-(b.sell??1e12)); else if(state.sort==='kanad') hits.sort((a,b)=>jaSort(seriesById(b.series_id).name,seriesById(a.series_id).name)||a.sort-b.sort); else if(state.sort==='order') hits.sort((a,b)=>seriesById(a.series_id).sort-seriesById(b.series_id).sort||a.sort-b.sort); else if(state.sort==='stock') hits.sort((a,b)=>(b.stock||0)-(a.stock||0)); else hits.sort((a,b)=>jaSort(seriesById(a.series_id).name,seriesById(b.series_id).name)||a.sort-b.sort);
   const totalStock = brandItems.reduce((a,i)=>a+(i.stock||0),0);
   let grid='';
   if(state.sort==='kana' && !filtering){
@@ -670,6 +695,7 @@ const MERGE_MS=10*6e4;
 function settle(log){
   const open=new Map(), out=[];
   for(const l of [...log].sort((a,b)=>a.created_at<b.created_at?-1:a.created_at>b.created_at?1:(a.id||0)-(b.id||0))){
+    if(!l.delta) continue;   // 空欄との行き来の記録
     const t=+new Date(l.created_at), g=open.get(l.item_id);
     if(g && t-g.t<=MERGE_MS){ g.delta+=l.delta; g.after=l.stock_after; g.t=t; g.at=l.created_at; }
     else { const n={ item_id:l.item_id, delta:l.delta, after:l.stock_after, t, at:l.created_at }; open.set(l.item_id,n); out.push(n); }
@@ -713,7 +739,8 @@ const HOME_ST=[   // ホームの件数：[印, 名前, 件数, 目立たせる]
   ['chk','要確認',()=>state.items.filter(checkOf).length,1],
   ['chg','値段の変更',()=>(home.pr||[]).filter(l=>hItem(l.item_id)).length],
   ['dup','見分け',()=>dupIds(state.items).size],
-  ['noph','写真なし',()=>state.items.filter(i=>!i.photos?.length).length]];
+  ['noph','写真なし',()=>state.items.filter(i=>!i.photos?.length).length],
+  ['shelf','写真棚',()=>state.series.length]];
 const SHORT={ 'ロイヤルコペンハーゲン':'コペンハーゲン', 'リチャードジノリ':'ジノリ' }, shortB=n=>SHORT[n]||n;
 function brandsNow(){ const has=new Set(state.items.map(i=>seriesById(i.series_id)?.brand_id)); return state.brands.filter(b=>b.name!==UNSORTED || has.has(b.id)); }   // ブランドを登録すると自動で増える
 // 種別：品目の呼び名（自由入力）を、形の近いもの同士でまとめる。上から順に当て、どれにも当たらない品は「その他」
@@ -811,21 +838,22 @@ const SAMPLE = MOCK ? hNote('在庫の動きと日数は見本です。実際の
 // ホーム：ランキングの窓、2列のカード、件数の付いた行の順に並べる
 const dsvg = d => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 const chkN = () => state.items.filter(checkOf).length;
+const DEAD_FROM=new Date(LOG_FROM); DEAD_FROM.setDate(DEAD_FROM.getDate()+DEADS[0]);   // 記録を始めてから60日。これより前は0件としか出ないので、件数の代わりに日付を出す
 const DASH=[   // [印, 名前, 補足, 目立たせるか, 絵]
   ['add','商品','登録・追加',0,'<path d="M3 8h3.5l2-3h7l2 3H21v11H3z"/><circle cx="12" cy="13" r="3.6"/>'],
   ['all','在庫',()=>`全${state.items.length}品目`,0,'<path d="M4 8l8-4 8 4v8l-8 4-8-4z"/><path d="M4 8l8 4 8-4M12 12v8"/>'],
   ['brand','ブランド',()=>`${brandsNow().length}ブランド`,0,'<path d="M4 8l3-4h10l3 4-8 12z"/><path d="M4 8h16M9 8l3 12 3-12"/>'],
   ['kind','種別','カップ・皿など',0,'<path d="M4 8h12v4a6 6 0 0 1-12 0zM16 9h2a2.5 2.5 0 0 1 0 5h-2.4M3 20h14"/>'],
   ['chk','要確認',()=>`${chkN()}件`,()=>chkN()>0,'<path d="M12 4l9 16H3z"/><path d="M12 10v5M12 17.4v.1"/>'],
-  ['shelf','写真棚','シリーズを写真で',0,'<rect x="4" y="4" width="7" height="7" rx="1"/><rect x="13" y="4" width="7" height="7" rx="1"/><rect x="4" y="13" width="7" height="7" rx="1"/><rect x="13" y="13" width="7" height="7" rx="1"/>'],
+  ['dead','デッド在庫',()=>new Date()<DEAD_FROM?`${md(DEAD_FROM)}ごろから`:home.log?`${deadItems(DEADS[0]).length}品目`:'…',()=>!!home.log&&deadItems(DEADS[0]).length>0,'<path d="M7 4h10M7 20h10M8 4c0 5 8 5 8 8s-8 3-8 8M16 4c0 5-8 5-8 8s8 3 8 8"/>'],
   ['cam','写真で探す','似た器を探す',0,'<path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4"/><circle cx="12" cy="12" r="3.6"/>'],
   ['low','補充の候補',()=>home.log?`${lowItems().length}品目`:'…',()=>!!home.log&&lowItems().length>0,'<path d="M5 12a7 7 0 0 1 12-5l2 2M19 12a7 7 0 0 1-12 5l-2-2"/><path d="M19 4v5h-5M5 20v-5h5"/>'],
   ['mov','動いた品',()=>home.log?`30日で${home.log.filter(l=>l.t>=+agoDays(29)&&hItem(l.item_id)).length}件`:'…',0,'<path d="M4 8h14l-3.5-3.5M20 16H6l3.5 3.5"/>'],
   ['wish','入荷希望',()=>{ const n=state.items.filter(wishOf).length, a=arrived().size; return a?`${n}品目・入荷${a}`:`${n}品目`; },()=>arrived().size>0,'<path d="M12 3v10M8 9.5l4 4 4-4"/><path d="M4 13v7h16v-7"/>']];
-const DASH_ST=['zero','dead','dup','noph','new','chg'], DASH_ETC=[['man','取り扱い説明書'],['form','出品文の定型文'],['out','データを書き出す（控え）'],['menu','設定・控え']];
+const DASH_ST=['zero','shelf','dup','noph','new','chg'], DASH_ETC=[['man','取り扱い説明書'],['form','出品文の定型文'],['out','データを書き出す（控え）'],['menu','設定・控え']];
 const openPanel = v => { home.sel='all'; home.kind=''; home.top=0; home.panel=v; go('/l'); };
 const DASH_DO={ rank:()=>{ home.panel=''; pickHome(home.rk||'down'); }, add:()=>addMenu(), all:()=>{ home.panel=''; pickHome('all'); }, brand:()=>openPanel('b'), kind:()=>openPanel('k'), shelf:()=>{ state.brand=0; go('/c'); }, cam:()=>photoSourceMenu(), man:()=>manualSheet(), form:()=>settingsSheet(), out:()=>exportSheet(), menu:()=>menu() };
-for(const k of ['chk','low','mov','wish',...DASH_ST]) DASH_DO[k]=()=>{ home.panel=''; pickHome(k); };
+for(const k of ['chk','low','mov','wish','dead',...DASH_ST]) DASH_DO[k]??=()=>{ home.panel=''; pickHome(k); };
 // ランキングの行。ホームの窓は先頭の数行だけ、一覧は上位50品目
 const place=list=>{ let no=0, prev; return list.map((x,j)=>{ if(x.n!==prev){ no=j+1; prev=x.n; } return { ...x, no }; }); };   // 同じ数は同じ順位
 const daysSw = () => `<span class="hsw">${[7,30,90,150].map(d=>`<button type="button" data-days="${d}" aria-pressed="${d===home.days}">${d}日</button>`).join('')}</span>`;
@@ -1141,7 +1169,7 @@ function bindRows(){
       showStock(id, v);
       if(navigator.vibrate) navigator.vibrate(10);
       if(box.classList.contains('big')) loadHist(id);
-    }catch(err){ toast('更新できませんでした：'+errMsg(err)); }
+    }catch(err){ toast('更新できませんでした：'+errMsg(err)+(err.code?'':'（二重には数えません）')); }
     box.classList.remove('busy');
   });
 }
@@ -1259,7 +1287,7 @@ async function loadHist(id){
   try{
     const A = await api.log(id), L = A.slice(0,30), it=itemById(id); if(!it || !el.isConnected) return;   // 履歴に出すのは新しい30件
     drawMng(it, A);
-    el.innerHTML = L.length ? `<ul>${L.map(l=>`<li><span>${esc(new Date(l.created_at).toLocaleString('ja-JP',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}))}</span><span class="num"><span class="d ${l.delta>0?'plus':'minus'}">${l.delta>0?'+':''}${l.delta}</span>　→ ${l.stock_after}</span></li>`).join('')}</ul>` : '<div class="muted">まだ履歴はありません</div>';
+    el.innerHTML = L.length ? `<ul>${L.map(l=>`<li><span>${esc(new Date(l.created_at).toLocaleString('ja-JP',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}))}</span><span class="num">${l.delta?`<span class="d ${l.delta>0?'plus':'minus'}">${l.delta>0?'+':''}${l.delta}</span>　→ ${l.stock_after}`:l.stock_after==null?'空欄にした':`空欄から　→ ${l.stock_after}`}</span></li>`).join('')}</ul>` : '<div class="muted">まだ履歴はありません</div>';
   }catch(e){ el.innerHTML='<div class="muted">履歴を読み込めませんでした</div>'; }
 }
 
@@ -1364,7 +1392,7 @@ async function editItem(idq){
       if(isNew){ it.id ||= crypto.randomUUID(); it.sort = Math.max(0,...state.items.map(i=>i.sort||0))+1; }
       else if(it.stock!==(base.stock??null)) await api.setStock(it.id, base.stock??null, it.stock);
       const saved = { ...(await api.saveItem(it, isNew?null:base)), stock:it.stock };
-      await refreshAfter(()=>putLocal(state.items, saved)); guard=null; const ms=missingOf(saved); toast(ms.length?`保存しました（${ms.join('・')}は空欄）`:'保存しました'); location.replace('#/i/'+saved.id);
+      await refreshAfter(()=>putLocal(state.items, saved)); guard=null; const ms=missingOf(saved); toast(ms.length?`保存しました（${ms.join('・')}は空欄）`:'保存しました'); leaveEdit('#/i/'+saved.id);
     }catch(err){
       if(err.code==='23505') auto=null;
       if('stockNow' in err){ base.stock=err.stockNow; form.elements.stock.value=err.stockNow??''; showField(form,'stock'); toast(err.message); }
@@ -1537,7 +1565,7 @@ function editSeries(id){
       const saved = await api.saveSeries(s, isNew?null:base);
       await refreshAfter(()=>{ if(made) putLocal(state.brands,{ sort:state.brands.length+1, info:{}, ...made }); putLocal(state.series, saved); }); guard=null; state.brand = saved.brand_id;
       if(draft){ draft.fields.series_id=saved.id; toast('シリーズを作りました。品目の入力に戻ります'); history.back(); return; }
-      toast('保存しました'); location.replace('#/s/'+saved.id);
+      toast('保存しました'); leaveEdit('#/s/'+saved.id);
     }catch(err){ toast('保存できませんでした：'+errMsg(err)); sv.disabled=false; }
   };
   const del=document.getElementById('del');
@@ -1558,10 +1586,10 @@ function addMenu(){
 }
 // 取り扱い説明書。画面の動きを変えたら、ここも直す
 const MANUAL=[
-  ['品目を探す',['ホーム上の検索欄を押すと、「色」「値段」「種別」「ブランド」のボタンと写真が出ます。押すたびに絞り込まれます。各段で選べるのは1つで、もう一度押すと外れます。横に送ると続きがあります。','名前・番号・金額を打って探すこともできます。ボタンと一緒に使えます。「写真」「表」で見え方を切り替え、「やめる」で元の画面に戻ります。色を登録していない品は「色未入力」に出ます。','「写真で探す」（一覧では「写真」）を押して器を撮ると、似ているシリーズを近い順に出します。違うこともあるので、写真を見比べてください。','ブランドから探す時は、ホームの「ブランド」を押し、ブランド名を押します。一覧の画面では、検索欄の下の「ブランド」で出し入れできます。','カップ＆ソーサーやプレートなど、形から探す時は「種別」を押します。ブランドと両方選ぶと、そのブランドの中だけを出します。','「ホーム」を押すと、検索やブランド・種別の選択をやめて、最初の画面に戻ります。写真を並べて見る時は、ホームの「写真棚」を押します。']],
+  ['品目を探す',['ホーム上の検索欄を押すと、「色」「値段」「種別」「ブランド」のボタンと写真が出ます。押すたびに絞り込まれます。各段で選べるのは1つで、もう一度押すと外れます。横に送ると続きがあります。','名前・番号・金額を打って探すこともできます。ボタンと一緒に使えます。「写真」「表」で見え方を切り替え、「やめる」で元の画面に戻ります。色を登録していない品は「色未入力」に出ます。','「写真で探す」（一覧では「写真」）を押して器を撮ると、似ているシリーズを近い順に出します。違うこともあるので、写真を見比べてください。','ブランドから探す時は、ホームの「ブランド」を押し、ブランド名を押します。一覧の画面では、検索欄の下の「ブランド」で出し入れできます。','カップ＆ソーサーやプレートなど、形から探す時は「種別」を押します。ブランドと両方選ぶと、そのブランドの中だけを出します。','「ホーム」を押すと、検索やブランド・種別の選択をやめて、最初の画面に戻ります。シリーズごとに写真を並べて見る時は、ホームの下の方の「写真棚」を押します。']],
   ['並べ替える',['一覧と検索結果の上にある「安い順」「高い順」「名前順」「名前逆順」で並べ替えます。値段は売値で比べ、空欄の品は最後に出ます。「標準」で元の並びに戻ります。','写真棚は、並び順の欄から選びます。']],
   ['入荷希望',['品目ページの「入荷希望に入れる」を押すと、ホームの「入荷希望」の一覧に入ります。ほかの端末にも出ます。','もう一度押すと外れます。入荷しても自動では外れません。入れた後に在庫が増えると、ホームのカードに赤い丸が付きます。外すと消えます。']],
-  ['在庫を増やす・減らす',['品目ページの在庫の「＋」「−」を1回押すと、1つ変わります。押した時点で保存されます。','減らした数はすべて「販売数」、増やした数は「入荷数」に数えます。破損や数え間違いで減らした分も、販売数に入ります。']],
+  ['在庫を増やす・減らす',['品目ページの在庫の「＋」「−」を1回押すと、1つ変わります。押した時点で保存されます。','減らした数はすべて「販売数」、増やした数は「入荷数」に数えます。破損や数え間違いで減らした分も、販売数に入ります。','編集画面で在庫を空欄にしたり、空欄に数を入れたりした分は、販売数にも入荷数にも数えません。']],
   ['品目を登録する',['ホームの「商品」（一覧では「登録」）→「品目を追加」を押します。','先にブランドを選ぶと、シリーズはそのブランドの分だけが写真で並びます。無い時は「新しく作る」を押します。','写真は、1 全体・2 図柄・3 刻印の順に撮ります。1枚目が一覧の表紙になります。','必須の欄はありません。分からない欄は空のまま保存でき、後から「要確認」で探せます。','管理番号は自動で付きます。','カップ＆ソーサーは「形・用途・寸法・数量（任意）」に、ソーサーの直径も入れられます。']],
   ['カップの形（リー・ピオニーなど）',()=>shapesHtml()],
   ['直す・消す',['品目ページ右上の鉛筆を押すと、編集できます。直したら「保存」を押してください。','削除は編集画面の一番下です。消すと元に戻せません。']],
@@ -1569,8 +1597,8 @@ const MANUAL=[
   ['ホームのランキング',['販売数・入荷数・在庫数の上位5品目が出ます。「上位50品目を見る」で続きを見られます。','「7日」「30日」「90日」「150日」で、数える期間を変えられます。']],
   ['品目ページの数字',[['粗利率','売値のうち、利益が占める割合です。（売値−買値）÷売値で計算します。買値8,500円・売値17,000円なら50%です。シリーズの画面にも出ます。買値か売値が空欄の時や、売値が0円の時は「—」です'],['最後に動いた日','在庫を最後に増減した日'],['30日の販売数','この30日に減らした数の合計'],['在庫の履歴','増減した日時と数。新しい順に30件まで出ます'],['値段の変更履歴','買値・売値を変えた日と、前後の値段']]],
   ['値段の推移を見る',['品目ページの「値段の推移」に、売値（赤）と買値（青）の動きが1本ずつ出ます。1点あたりの値段で、在庫数はかけていません。','期間は、30日・90日・150日・1年で切り替えられます。','線を指でなぞると、その日の値段が出ます。',`記録は${md(PRICE_FROM)}からです。値段を変えるまでは、横にまっすぐな線です。`]],
-  ['ホームの項目',[['ランキング','販売数・入荷数・在庫数の上位50品目。販売数と入荷数は、7日・30日・90日・150日で切り替えられます'],['動いた品','この30日に在庫が増減した品'],['デッド在庫',`${DEADS[0]}日以上、在庫が動いていない品`],['補充の候補','この30日で2点以上売れ、残りが販売数以下の品'],['今日の登録','今日登録した品'],['在庫なし','在庫が0の品'],['要確認','空欄がある品と、要確認のメモがある品'],['値段の変更','この30日に基本の値段を変えた品'],['見分け','入力内容が同じで、区別がつかない品'],['写真なし','写真が付いていない品'],['写真棚','シリーズの写真が並ぶカタログ。ブランドを選んでいれば、そのブランドから開きます'],['設定・控え','最新の状態にする、出品文の定型文、データの書き出しなど']]],
-  ['控えを取る',['ホームの一番下の「設定・控え」→「データを書き出す（控え）」で保存します。「全データ」は控え用、「CSV」は表計算用です。','写真の画像は入りません。']],
+  ['ホームの項目',[['ランキング','販売数・入荷数・在庫数の上位50品目。販売数と入荷数は、7日・30日・90日・150日で切り替えられます'],['動いた品','この30日に在庫が増減した品'],['デッド在庫',`${DEADS[0]}日以上、在庫が動いていない品。在庫の記録を${md(LOG_FROM)}に始めたので、出始めるのは${md(DEAD_FROM)}ごろです`],['補充の候補','この30日で2点以上売れ、残りが販売数以下の品'],['今日の登録','今日登録した品'],['在庫なし','在庫が0の品'],['要確認','空欄がある品と、要確認のメモがある品'],['値段の変更','この30日に基本の値段を変えた品'],['見分け','入力内容が同じで、区別がつかない品'],['写真なし','写真が付いていない品'],['写真棚','シリーズの写真が並ぶカタログ。ブランドを選んでいれば、そのブランドから開きます'],['設定・控え','最新の状態にする、出品文の定型文、データの書き出しなど']]],
+  ['控えを取る',['ホームの一番下の「設定・控え」→「データを書き出す（控え）」で保存します。「全データ」は控え用、「CSV」は表計算用です。','写真の画像は入りません。','品目やシリーズを間違って消した時は、「設定・控え」→「消した品目を控えから戻す」で、保存した「全データ」のファイルを選びます。消した品目だけが戻り、今ある品目は変わりません。控えを取った後に登録した品は戻せません。']],
   ['困った時',[['新しい画面にならない','アプリを一度閉じて、開き直します'],['ほかの端末の変更が出ない','ホームの一番下の「設定・控え」→「最新の状態にする」を押します'],['合言葉を聞かれた','店の合言葉を入れます']]]];
 // カップの形：[ブランド, 形, 用途, 見た目, 例の写真]。見た目は店の写真で確かめたもの、名前と用途の出典は docs/description-sources.md。写真が空なら、その形を登録した品の写真を使う
 const SHAPES=[
@@ -1601,6 +1629,7 @@ function menu(){
     <button class="btn ghost" data-a="s">新しいシリーズを追加</button>
     <button class="btn ghost" data-a="f">出品文の定型文</button>
     <button class="btn ghost" data-a="b">データを書き出す（控え）</button>
+    ${MOCK?'':'<button class="btn ghost" data-a="t">消した品目を控えから戻す</button>'}
     ${MOCK?'':'<button class="btn ghost" data-a="p">使っていない写真を整理</button>'}
     ${MOCK?'<button class="btn ghost" data-a="m">お試しの変更をリセット</button>':'<button class="btn ghost" data-a="o">この端末からログアウト</button>'}
     <button class="btn ghost" data-a="x" style="border-color:transparent">閉じる</button></div>`;
@@ -1611,6 +1640,7 @@ function menu(){
     if(a==='f') settingsSheet();
     if(a==='b') exportSheet();
     if(a==='p') unusedSheet();
+    if(a==='t') pickBackup();
     if(a==='m'){ try{localStorage.removeItem('tw_mock_db4');}catch(_){} location.reload(); }
     if(a==='o'){ if(await ask('この端末からログアウトします。次回は合言葉が必要です。','ログアウト',false)){ await api.logout(); location.reload(); } }
   };
@@ -1637,9 +1667,32 @@ async function exportSheet(){
     const d=await api.exportAll(); const n=new Date(), day=new Date(n-n.getTimezoneOffset()*6e4).toISOString().slice(0,10);
     files={ json:new File([JSON.stringify({ app:'utsuwa-catalog', exported_at:n.toISOString(), ...d })],`utsuwa-catalog-${day}.json`,{type:'application/json'}),
       csv:new File([toCsv(d)],`utsuwa-catalog-${day}.csv`,{type:'text/csv'}) };
-    msg.textContent=`品目 ${d.items.length}件・シリーズ ${d.series.length}件・在庫履歴 ${d.stock_log.length}件。買値を含むので保管先に注意してください（写真の画像は含みません）`;
+    msg.textContent=`品目 ${d.items.length}件・シリーズ ${d.series.length}件・在庫履歴 ${d.stock_log.length}件・値段の変更 ${d.price_log.length}件。買値を含むので保管先に注意してください（写真の画像は含みません）`;
     el.querySelectorAll('button[disabled]').forEach(b=>b.disabled=false);
   }catch(e){ msg.textContent='読み込めませんでした：'+errMsg(e); }
+}
+
+// 控え（全データ）から、消した品目を戻す
+function pickBackup(){
+  const f=document.createElement('input'); f.type='file'; f.accept='application/json,.json'; f.hidden=true; f.id='bkfile'; document.body.appendChild(f);
+  f.oncancel=()=>f.remove(); f.onchange=()=>{ const x=f.files[0]; f.remove(); if(x) restoreSheet(x); }; f.click();
+}
+async function restoreSheet(file){
+  let d; try{ d=JSON.parse(await file.text()); }catch(e){ return toast('控えのファイルを読めませんでした'); }
+  if(d?.app!=='utsuwa-catalog' || !['brands','series','items','stock_log'].every(k=>Array.isArray(d[k]))) return toast('「控えを保存（全データ）」で作ったファイルを選んでください');
+  try{ await reload(); }catch(e){ return toast('読み込めませんでした：'+errMsg(e)); }
+  const have=new Set(state.items.map(i=>i.id)), S=new Map(d.series.map(s=>[s.id,s])), list=d.items.filter(i=>!have.has(i.id)).sort((a,b)=>String(a.code).localeCompare(b.code)), on=new Set(list.map(i=>i.id)), day=new Date(d.exported_at);
+  const el=document.createElement('div'); el.className='toc unused rst'; el.setAttribute('role','dialog'); el.setAttribute('aria-label','控えから戻す');
+  el.innerHTML=`<div class="toc-head"><div class="toc-title"><div><b>控えから戻す</b><small>${isNaN(day)?'':`${day.getFullYear()}年${md(day)}の控え・`}今は無い品目 ${list.length}件</small></div></div><button class="iconbtn" data-x aria-label="閉じる">×</button></div>
+    <div class="toc-body"><p class="hint">${list.length?'控えを取った後に消した品目です。戻さないものは、押して印を外してください。今ある品目の値段や在庫は変わりません。値段の変更履歴は戻りません。':'控えにある品目は、すべて今もあります。戻すものはありません。'}</p>${list.map(i=>`<label class="rsr"><input type="checkbox" checked value="${esc(i.id)}"><span><b>${esc(S.get(i.series_id)?.name||'')}</b><small>${esc(i.code)}　${esc(itemTitle(i))}　在庫 ${i.stock??'未'}</small></span></label>`).join('')}</div>
+    <div class="up-foot"><button class="btn" id="rsd"></button></div>`;
+  document.body.appendChild(el); document.body.style.overflow='hidden';
+  const go2=el.querySelector('#rsd'), close=()=>{ el.remove(); document.body.style.overflow=''; }, draw=()=>{ go2.disabled=!on.size; go2.textContent=on.size?`${on.size}件を戻す`:'戻すものはありません'; };
+  el.querySelector('[data-x]').onclick=close; draw();
+  el.onchange=e=>{ e.target.checked?on.add(e.target.value):on.delete(e.target.value); draw(); };
+  go2.onclick=async()=>{ go2.disabled=true; go2.textContent='戻しています…';
+    try{ const r=await api.restore(d,on); await safe(reload); close(); render(); toast(`${r.n}件を戻しました`+(r.skip.length?`。${r.skip.join('・')}は同じ番号が使われているため戻せません`:'')); }
+    catch(e){ toast('戻せませんでした：'+errMsg(e)); draw(); } };
 }
 
 // 使っていない写真の整理
