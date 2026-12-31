@@ -1177,6 +1177,7 @@ function viewItem(id){
     ${hasItemInfo()?`<button type="button" class="wishb" id="wish"></button>`:''}
     <dl class="mng num" id="mng"></dl>
     <section class="sgraph" id="sgraph"><div class="sgh"><h3>在庫の動き</h3></div><p class="sgn">読み込み中…</p></section>
+    <section class="sgraph" id="mgr"><div class="sgh"><h3>在庫の金額</h3></div><p class="sgn">読み込み中…</p></section>
     ${it.memo?`<div class="note">${esc(it.memo)}</div>`:''}
     ${itemFacts(it)}
     <div class="retail"><div class="rt-btns">${marketLinks(it)}</div></div>
@@ -1199,8 +1200,50 @@ function viewItem(id){
   document.getElementById('mis')?.addEventListener('click',()=>go(miss.length===1 && s?.name.startsWith(NONAME) ? '/edit/s/'+s.id : '/edit/i/'+id));
   const gal=document.getElementById('gal');
   gal.addEventListener('scroll',()=>{ const k=Math.round(gal.scrollLeft/gal.clientWidth); document.querySelectorAll('.dots span').forEach((d,j)=>d.classList.toggle('on',j===k)); },{passive:true});
-  bindRows(); bindListing(it); drawMng(it); loadHist(id); loadPrices(id);
+  itemLog.id=null; bindRows(); bindListing(it); drawMng(it); loadHist(id); loadPrices(id);
 }
+/* ---------- 在庫の金額の折れ線：1日の終わりの「在庫数×その時の値段」。売値＝赤、買値＝青 ---------- */
+// 今の在庫と値段から、記録を新しい順に巻き戻して求める。SL 在庫の記録、PL 値段の記録（表がない時は null）
+function moneyDays(items, SL, PL, from){
+  const M=new Map(items.map(i=>[i.id,{ q:i.stock||0, b:i.buy||0, s:i.sell||0, at:i.created_at?+new Date(i.created_at):0 }])), out=[]; let buy=0, sell=0;
+  const add=(x,k)=>{ buy+=k*x.q*x.b; sell+=k*x.q*x.s; }; for(const x of M.values()) add(x,1);
+  const ev=[...SL.filter(l=>l.stock_after!=null).map(l=>({ t:+new Date(l.created_at), n:l.id||0, id:l.item_id, f:x=>{ x.q=Math.max(0,l.stock_after-l.delta); } })),
+    ...(PL||[]).map(l=>({ t:+new Date(l.created_at), n:l.id||0, id:l.item_id, f:x=>{ x.b=l.buy_from||0; x.s=l.sell_from||0; } })),
+    ...[...M].filter(([,x])=>x.at).map(([id,x])=>({ t:x.at, n:-1, id, f:x=>{ x.q=0; } }))].filter(e=>M.has(e.id)).sort((a,b)=>b.t-a.t||b.n-a.n);
+  let k=0; for(const d=dayStart(new Date()); +d>=+from; d.setDate(d.getDate()-1)){ out.push({ t:+d, sell, buy }); for(; k<ev.length && ev[k].t>=+d; k++){ const x=M.get(ev[k].id); add(x,-1); ev[k].f(x); add(x,1); } }
+  return out.reverse(); }
+const PRICE_MAX=100;   // 品目の値段の記録は新しい方から100件まで読む。それより前は値段が分からないので描かない
+function moneyFrom(SL, PL, at){ const t=[...SL.map(l=>+dayStart(l.created_at)),+dayStart(at??LOG_FROM),+dayStart(new Date())]; const a=t.reduce((x,y)=>Math.min(x,y)); return PL?.length>=PRICE_MAX ? Math.max(a,+dayStart(PL[PL.length-1].created_at)+DAY) : a; }
+const money={ days:30 };
+function drawMoney(el, all, it){
+  const opts=[[30,'30日'],[90,'90日'],[365,'1年']].filter(([d],i,a)=>!i||all.length>a[i-1][0]), days=opts.some(o=>o[0]===money.days)?money.days:opts[opts.length-1][0], P=all.slice(-days), n=P.length, last=P[n-1];
+  const vs=P.flatMap(p=>[p.sell,p.buy]), hi=Math.max(1,...vs), lo=Math.min(...vs), raw=(lo>hi*.35?hi-lo:hi)/3||hi/3, e=10**Math.floor(Math.log10(Math.max(1,raw))), step=[1,2,5,10].map(x=>x*e).find(x=>x>=raw), bot=lo>hi*.35?Math.max(0,Math.floor(lo/step-.15)*step):0, top=Math.max(bot+step,Math.ceil(hi/step)*step);
+  const short=v=>v>=1e4?`${(v/1e4).toLocaleString('ja-JP',{maximumFractionDigits:2})}万`:v.toLocaleString('ja-JP');
+  const W=Math.max(260,el.clientWidth-30), H=190, l=46, rr=34, t=12, b=24, X=i=>n>1?l+(W-l-rr)*i/(n-1):l+(W-l-rr)/2, Y=v=>t+(H-t-b)*(1-(v-bot)/(top-bot)), f=x=>x.toFixed(1), dl=p=>{ const d=new Date(p.t); return `${d.getMonth()+1}/${d.getDate()}`; };
+  const K=[['sell','売値'],['buy','買値']], path=k=>P.map((p,i)=>`${i?'L':'M'}${f(X(i))} ${f(Y(p[k]))}`).join(''), mid=n>4?[0,Math.round((n-1)/2),n-1]:n>1?[0,n-1]:[0];
+  const read=(p,w,q)=>`<span class="num">${w}</span>${K.map(([k,name])=>`<span class="mk ${k}"><i></i>${name}<b class="num">${yen(p[k])}</b>${q&&q[k]!==p[k]?`<small class="num">${p[k]>q[k]?'＋':'−'}${Math.abs(p[k]-q[k]).toLocaleString('ja-JP')}</small>`:''}</span>`).join('')}`;
+  const base=read(last,'今日',n>1?P[0]:null); let ticks=''; for(let v=bot;v<=top+step/1e3;v+=step) ticks+=`<line class="gl" x1="${l}" x2="${f(W-rr)}" y1="${f(Y(v))}" y2="${f(Y(v))}"/><text x="${l-7}" y="${f(Y(v)+4)}" text-anchor="end">${short(v)}</text>`;
+  let ys=Y(last.sell)+4, yb=Y(last.buy)+4; if(Math.abs(yb-ys)<14){ const m=(ys+yb)/2, u=last.sell>=last.buy?-7:7; ys=m+u; yb=m-u; }   // 終わりの名前が重ならないように離す
+  const memo=[n>1&&`増減は${dl(P[0])}との差です`,it.buy==null&&'買値が未入力なので0円で描いています',it.sell==null&&'売値が未入力なので0円で描いています',bot>0&&`目盛りは${short(bot)}円から始まります`,MOCK&&'この線は見本です。実際の記録ではありません'].filter(Boolean);
+  el.innerHTML=`<div class="sgh"><h3>在庫の金額</h3>${opts.length>1?`<div class="htab" role="group" aria-label="期間">${opts.map(([d,w])=>`<button type="button" data-g="${d}" aria-pressed="${d===days}">${w}</button>`).join('')}</div>`:''}</div><p class="sgr mrd" aria-live="polite">${base}</p>
+  <svg viewBox="0 0 ${W} ${H}" tabindex="0" role="img" aria-label="在庫の金額の折れ線。${dl(P[0])}は売値${yen(P[0].sell)}・買値${yen(P[0].buy)}、今日は売値${yen(last.sell)}・買値${yen(last.buy)}">${ticks}
+    ${mid.map((i,k)=>`<text x="${f(X(i))}" y="${H-5}" text-anchor="${n===1?'middle':k===0?'start':i===n-1?'end':'middle'}">${i===n-1?'今日':dl(P[i])}</text>`).join('')}
+    ${n>1?`<path class="ml buy" d="${path('buy')}"/><path class="ml sell" d="${path('sell')}"/>`:''}<line class="ch" y1="${t}" y2="${H-b}" visibility="hidden"/>
+    ${['buy','sell'].map(k=>`<circle class="mp ${k}" cx="${f(X(n-1))}" cy="${f(Y(last[k]))}" r="4.5"/>`).join('')}<text x="${f(X(n-1)+8)}" y="${f(ys)}">売値</text><text x="${f(X(n-1)+8)}" y="${f(yb)}">買値</text></svg><p class="sgn">${memo.join('。')}</p>`;
+  el.querySelectorAll('[data-g]').forEach(x=>x.onclick=()=>{ money.days=+x.dataset.g; drawMoney(el,all,it); });
+  const svg=el.querySelector('svg'), ch=el.querySelector('.ch'), pt=el.querySelectorAll('.mp'), rd=el.querySelector('.mrd'); let at=n-1;
+  const put=(i,on)=>{ at=Math.min(n-1,Math.max(0,i)); const p=P[at], x=f(X(at)); ch.setAttribute('visibility',on?'visible':'hidden'); ch.setAttribute('x1',x); ch.setAttribute('x2',x); ['buy','sell'].forEach((k,j)=>{ pt[j].setAttribute('cx',x); pt[j].setAttribute('cy',f(Y(p[k]))); }); rd.innerHTML=on?read(p,md(new Date(p.t)),P[at-1]):base; };
+  const mv=e=>{ const R=svg.getBoundingClientRect(); put(n>1?Math.round(((e.clientX-R.left)*W/R.width-l)/(W-l-rr)*(n-1)):0,true); };
+  svg.onpointerdown=mv; svg.onpointermove=e=>{ if(e.pointerType==='mouse'||e.buttons) mv(e); }; svg.onpointerleave=e=>{ if(e.pointerType==='mouse') put(n-1,false); }; svg.onblur=()=>put(n-1,false);
+  svg.onkeydown=e=>{ const k={ ArrowLeft:-1, ArrowRight:1 }[e.key]; if(k){ e.preventDefault(); put(at+k,true); } };
+}
+const itemLog={};   // 品目ページで読んだ記録。在庫と値段の両方がそろったら金額の折れ線を描く
+function itemMoney(id, part){ if(itemLog.id!==id) Object.assign(itemLog,{ id, A:undefined, P:undefined }); Object.assign(itemLog,part);
+  const el=document.getElementById('mgr'), it=itemById(id), {A,P}=itemLog; if(!el||!it) return;
+  if(part.err){ el.innerHTML='<div class="sgh"><h3>在庫の金額</h3></div><p class="sgn">記録を読み込めませんでした</p>'; return; }
+  if(A===undefined||P===undefined) return; if(it.stock==null||(it.buy==null&&it.sell==null)){ el.hidden=true; return; }
+  el.hidden=false; drawMoney(el,moneyDays([it],A,P,moneyFrom(A,P,it.created_at)),it); }
+
 /* ---------- 在庫の折れ線：1日の終わりの在庫数を結ぶ ---------- */
 const graph={ days:30 };   // 選んだ期間は品目を移っても保つ
 function stockDays(it, L){   // 記録のある最初の日から今日まで。[{ t 日付, v 在庫 }]
@@ -1247,18 +1290,18 @@ function drawMng(it, A){
 async function loadPrices(id){
   const w=document.getElementById('phw'), el=document.getElementById('phist'); if(!w) return;
   try{
-    const L=await api.prices(id); if(!L || !el.isConnected) return;
+    const L=await api.prices(id); if(!el.isConnected) return; itemMoney(id,{ P:L }); if(!L) return;
     const d=(t,a,b)=>a===b ? '' : `<span>${t} ${yen(a)} → <b>${yen(b)}</b></span>`;
     el.innerHTML=L.length ? `<ul class="ph">${L.map(l=>`<li><span>${esc(new Date(l.created_at).toLocaleDateString('ja-JP',{year:'numeric',month:'numeric',day:'numeric'}))}</span><span class="num chg">${d('買値',l.buy_from,l.buy_to)}${d('売値',l.sell_from,l.sell_to)}</span></li>`).join('')}</ul>${MOCK?'<p class="sgn">この履歴は見本です。実際の記録ではありません</p>':''}` : '<div class="muted">値段の変更はまだありません</div>'; w.hidden=false;
-  }catch(e){ if(!el.isConnected) return; el.innerHTML='<div class="muted">値段の履歴を読み込めませんでした</div>'; w.hidden=false; }
+  }catch(e){ if(!el.isConnected) return; el.innerHTML='<div class="muted">値段の履歴を読み込めませんでした</div>'; w.hidden=false; itemMoney(id,{ err:1 }); }
 }
 async function loadHist(id){
   const el=document.getElementById('hist'); if(!el) return;
   try{
     const A = await api.log(id), L = A.slice(0,30), it=itemById(id); if(!it || !el.isConnected) return;   // 一覧は新しい30件、折れ線は全部
-    drawGraph(it, A); drawMng(it, A);
+    drawGraph(it, A); drawMng(it, A); itemMoney(id,{ A });
     el.innerHTML = L.length ? `<ul>${L.map(l=>`<li><span>${esc(new Date(l.created_at).toLocaleString('ja-JP',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}))}</span><span class="num"><span class="d ${l.delta>0?'plus':'minus'}">${l.delta>0?'+':''}${l.delta}</span>　→ ${l.stock_after}</span></li>`).join('')}</ul>` : '<div class="muted">まだ履歴はありません</div>';
-  }catch(e){ el.innerHTML='<div class="muted">履歴を読み込めませんでした</div>'; const it=itemById(id); if(it) drawGraph(it, null); }
+  }catch(e){ el.innerHTML='<div class="muted">履歴を読み込めませんでした</div>'; const it=itemById(id); if(it){ drawGraph(it, null); itemMoney(id,{ err:1 }); } }
 }
 
 /* ---------- edit item ---------- */
@@ -1565,6 +1608,7 @@ const MANUAL=[
   ['直す・消す',['品目ページ右上の鉛筆を押すと、編集できます。直したら「保存」を押してください。','削除は編集画面の一番下です。消すと元に戻せません。']],
   ['出品文を作る',['品目ページの「出品用の説明文」を開きます。','実物を見て、商品の状態・裏印・付属品を選ぶと、説明文をコピーできます。','店舗共通の文は、ホームの一番下の「設定・控え」→「出品文の定型文」で決めます。']],
   ['ホームのランキング',['販売数・入荷数・在庫数の上位5品目が出ます。「上位50品目を見る」で続きを見られます。','「7日」「30日」「90日」「150日」で、数える期間を変えられます。']],
+  ['在庫の金額を見る',['品目ページの「在庫の金額」に、在庫数に値段をかけた金額の動きが出ます。赤が売値、青が買値です。','線を指でなぞると、その日の金額が出ます。',`記録は${md(LOG_FROM)}からです。`]],
   ['ホームの項目',[['ランキング','販売数・入荷数・在庫数の上位50品目。販売数と入荷数は、7日・30日・90日・150日で切り替えられます'],['動いた品','この30日に在庫が増減した品'],['デッド在庫',`${DEADS[0]}日以上、在庫が動いていない品`],['補充の候補','この30日で2点以上売れ、残りが販売数以下の品'],['今日の登録','今日登録した品'],['在庫なし','在庫が0の品'],['要確認','空欄がある品と、要確認のメモがある品'],['値段の変更','この30日に基本の値段を変えた品'],['見分け','入力内容が同じで、区別がつかない品'],['写真なし','写真が付いていない品'],['写真棚','シリーズの写真が並ぶカタログ。ブランドを選んでいれば、そのブランドから開きます'],['設定・控え','最新の状態にする、出品文の定型文、データの書き出しなど']]],
   ['控えを取る',['ホームの一番下の「設定・控え」→「データを書き出す（控え）」で保存します。「全データ」は控え用、「CSV」は表計算用です。','写真の画像は入りません。']],
   ['困った時',[['新しい画面にならない','アプリを一度閉じて、開き直します'],['ほかの端末の変更が出ない','ホームの一番下の「設定・控え」→「最新の状態にする」を押します'],['合言葉を聞かれた','店の合言葉を入れます']]]];
