@@ -785,9 +785,12 @@ main.hml{flex:1;min-height:0;max-width:none;width:100%;margin:0;padding:0 0 var(
 .pricecard>div{background:var(--gz-porc)}.pricecard .buy{background:var(--gz-navy);box-shadow:inset 0 1px 0 rgba(255,255,255,.2)}
 .stockcard,.wishb,.mng,.sgraph,.desc,.desc-dl.facts{box-shadow:var(--gz-edge)}
 .stockcard,.wishb{background:var(--gz-porc)}
-.wishb[aria-pressed=true],.btn:not(.ghost):not(.danger){background:var(--gz-navy);box-shadow:inset 0 1px 0 rgba(255,255,255,.24),0 6px 12px -7px rgba(14,21,43,.7)}
-.btn:not(.ghost):not(.danger):active,.wishb[aria-pressed=true]:active{background:#10182F;box-shadow:inset 0 2px 5px rgba(0,0,0,.45)}
+.wishb[aria-pressed=true],.btn:where(:not(.ghost,.danger)){background:var(--gz-navy);box-shadow:inset 0 1px 0 rgba(255,255,255,.24),0 6px 12px -7px rgba(14,21,43,.7)}
+.btn:where(:not(.ghost,.danger)):active,.wishb[aria-pressed=true]:active{box-shadow:inset 0 2px 5px rgba(0,0,0,.45)}
+.btn.dangerfill{background:linear-gradient(180deg,#B23A3A 0%,#962727 60%,#851F1F 100%)}   /* 削除は赤、合言葉の画面は金のまま。:where で弱くしてあるので、個別の色が勝つ */
 .iconbtn{background:var(--gz-porc);box-shadow:inset 0 1px 0 #fff,0 2px 5px -2px rgba(74,56,20,.35)}
 .tile{background:var(--gz-porc);box-shadow:var(--gz-edge)}
 .ftl .ph{box-shadow:0 0 0 .5px rgba(120,98,55,.25),0 8px 16px -10px rgba(74,56,20,.5)}
+.band .iconbtn,.toc-head .iconbtn{box-shadow:inset 0 1px 0 rgba(255,255,255,.16)}
+.phgrid .add,#mkser{color:var(--goldtx)!important}
 #toast{background:var(--gz-navy);box-shadow:inset 0 1px 0 rgba(255,255,255,.2),0 8px 18px -8px rgba(14,21,43,.7)}
