@@ -1209,24 +1209,24 @@ function priceDays(it, L, from){   // 今の値段から、記録を新しい順
   return out.reverse(); }
 const priceG={ days:30 };
 function drawPrice(el, all){
-  const opts=[[30,'30日'],[90,'90日'],[365,'1年']].filter(([d],i,a)=>!i||all.length>a[i-1][0]), days=opts.some(o=>o[0]===priceG.days)?priceG.days:opts[opts.length-1][0], P=all.slice(-days), n=P.length, last=P[n-1];
+  const opts=[[30,'30日'],[90,'90日'],[150,'150日'],[365,'1年']], days=priceG.days, P=all.slice(-days), n=P.length, last=P[n-1];
   const vs=P.flatMap(p=>[p.sell,p.buy]).filter(v=>v!=null), hi=Math.max(1,...vs), lo=Math.min(...vs), raw=(lo>hi*.35?hi-lo:hi)/3||hi/3, e=10**Math.floor(Math.log10(Math.max(1,raw))), step=[1,2,5,10].map(x=>x*e).find(x=>x>=raw), bot=lo>hi*.35?Math.max(0,Math.floor(lo/step-.15)*step):0, top=Math.max(bot+step,Math.ceil(hi/step)*step);
   const short=v=>v>=1e4?`${(v/1e4).toLocaleString('ja-JP',{maximumFractionDigits:2})}万`:v.toLocaleString('ja-JP');
-  const W=Math.max(260,el.clientWidth-30), H=190, l=46, rr=34, t=12, b=24, X=i=>n>1?l+(W-l-rr)*i/(n-1):l+(W-l-rr)/2, Y=v=>t+(H-t-b)*(1-(v-bot)/(top-bot)), f=x=>x.toFixed(1), dl=p=>{ const d=new Date(p.t); return `${d.getMonth()+1}/${d.getDate()}`; };
+  const W=Math.max(260,el.clientWidth-30), H=190, l=46, rr=34, t=12, b=24, X=i=>n>1?l+(W-l-rr)*i/(n-1):l+(W-l-rr)/2, Y=v=>t+(H-t-b)*(1-(v-bot)/(top-bot)), f=x=>x.toFixed(1), dl=p=>{ const d=new Date(p.t), y=d.getFullYear(); return `${y===new Date().getFullYear()?'':y+'/'}${d.getMonth()+1}/${d.getDate()}`; };   // 去年の日付には年を付ける
   const K=[['sell','売値'],['buy','買値']], path=k=>P.map((p,i)=>p[k]==null?'':`${i&&P[i-1][k]!=null?'L':'M'}${f(X(i))} ${f(Y(p[k]))}`).join(''), mid=n>4?[0,Math.round((n-1)/2),n-1]:n>1?[0,n-1]:[0];
   const read=(p,w,q)=>`<span class="num">${w}</span>${K.map(([k,name])=>`<span class="mk ${k}"><i></i>${name}<b class="num">${yen(p[k])}</b>${q&&p[k]!=null&&q[k]!=null&&q[k]!==p[k]?`<small class="num">${p[k]>q[k]?'＋':'−'}${Math.abs(p[k]-q[k]).toLocaleString('ja-JP')}</small>`:''}</span>`).join('')}`;
   const base=read(last,'今日',n>1?P[0]:null); let ticks=''; for(let v=bot;v<=top+step/1e3;v+=step) ticks+=`<line class="gl" x1="${l}" x2="${f(W-rr)}" y1="${f(Y(v))}" y2="${f(Y(v))}"/><text x="${l-7}" y="${f(Y(v)+4)}" text-anchor="end">${short(v)}</text>`;
   let ys=Y(last.sell)+4, yb=Y(last.buy)+4; if(last.sell!=null&&last.buy!=null&&Math.abs(yb-ys)<14){ const m=(ys+yb)/2, u=last.sell>=last.buy?-7:7; ys=m+u; yb=m-u; }   // 終わりの名前が重ならないように離す
   const moved=k=>P.some((p,i)=>i&&p[k]!==P[i-1][k]), diff=['sell','buy'].some(k=>last[k]!=null&&P[0][k]!=null&&last[k]!==P[0][k]);
-  const memo=[n===1?'値段を変えると、ここに線が伸びます':!moved('sell')&&!moved('buy')?`${dl(P[0])}から値段は変わっていません`:diff&&`増減は${dl(P[0])}との差です`,bot>0&&`目盛りは${short(bot)}円から始まります`,MOCK&&'この線は見本です。実際の記録ではありません'].filter(Boolean);
-  el.innerHTML=`<div class="sgh"><h3>値段の推移</h3>${opts.length>1?`<div class="htab" role="group" aria-label="期間">${opts.map(([d,w])=>`<button type="button" data-g="${d}" aria-pressed="${d===days}">${w}</button>`).join('')}</div>`:''}</div><p class="sgr mrd" aria-live="polite">${base}</p>
+  const memo=[n<days&&`記録は${dl(P[0])}からです`,n===1?'値段を変えると、ここに線が伸びます':!moved('sell')&&!moved('buy')?`${dl(P[0])}から値段は変わっていません`:diff&&`増減は${dl(P[0])}との差です`,bot>0&&`目盛りは${short(bot)}円から始まります`,MOCK&&'この線は見本です。実際の記録ではありません'].filter(Boolean);
+  el.innerHTML=`<div class="sgh"><h3>値段の推移</h3><div class="htab" role="group" aria-label="期間">${opts.map(([d,w])=>`<button type="button" data-g="${d}" aria-pressed="${d===days}">${w}</button>`).join('')}</div></div><p class="sgr mrd" aria-live="polite">${base}</p>
   <svg viewBox="0 0 ${W} ${H}" tabindex="0" role="img" aria-label="値段の折れ線。${dl(P[0])}は売値${yen(P[0].sell)}・買値${yen(P[0].buy)}、今日は売値${yen(last.sell)}・買値${yen(last.buy)}">${ticks}
     ${mid.map((i,k)=>`<text x="${f(X(i))}" y="${H-5}" text-anchor="${n===1?'middle':k===0?'start':i===n-1?'end':'middle'}">${i===n-1?'今日':dl(P[i])}</text>`).join('')}
     ${n>1?`<path class="ml buy" d="${path('buy')}"/><path class="ml sell" d="${path('sell')}"/>`:''}<line class="ch" y1="${t}" y2="${H-b}" visibility="hidden"/>
     ${['buy','sell'].map(k=>`<circle class="mp ${k}" ${last[k]==null?'visibility="hidden"':''} cx="${f(X(n-1))}" cy="${f(Y(last[k]??bot))}" r="4.5"/>`).join('')}${last.sell==null?'':`<text x="${f(X(n-1)+8)}" y="${f(ys)}">売値</text>`}${last.buy==null?'':`<text x="${f(X(n-1)+8)}" y="${f(yb)}">買値</text>`}</svg><p class="sgn">${memo.join('。')}</p>`;
   el.querySelectorAll('[data-g]').forEach(x=>x.onclick=()=>{ priceG.days=+x.dataset.g; drawPrice(el,all); });
   const svg=el.querySelector('svg'), ch=el.querySelector('.ch'), pt=el.querySelectorAll('.mp'), rd=el.querySelector('.mrd'); let at=n-1;
-  const put=(i,on)=>{ at=Math.min(n-1,Math.max(0,i)); const p=P[at], x=f(X(at)); ch.setAttribute('visibility',on?'visible':'hidden'); ch.setAttribute('x1',x); ch.setAttribute('x2',x); ['buy','sell'].forEach((k,j)=>{ pt[j].setAttribute('visibility',p[k]==null?'hidden':'visible'); pt[j].setAttribute('cx',x); pt[j].setAttribute('cy',f(Y(p[k]??bot))); }); rd.innerHTML=on?read(p,md(new Date(p.t)),P[at-1]):base; };
+  const put=(i,on)=>{ at=Math.min(n-1,Math.max(0,i)); const p=P[at], x=f(X(at)); ch.setAttribute('visibility',on?'visible':'hidden'); ch.setAttribute('x1',x); ch.setAttribute('x2',x); ['buy','sell'].forEach((k,j)=>{ pt[j].setAttribute('visibility',p[k]==null?'hidden':'visible'); pt[j].setAttribute('cx',x); pt[j].setAttribute('cy',f(Y(p[k]??bot))); }); rd.innerHTML=on?read(p,dl(p),P[at-1]):base; };
   const mv=e=>{ const R=svg.getBoundingClientRect(); put(n>1?Math.round(((e.clientX-R.left)*W/R.width-l)/(W-l-rr)*(n-1)):0,true); };
   svg.onpointerdown=mv; svg.onpointermove=e=>{ if(e.pointerType==='mouse'||e.buttons) mv(e); }; svg.onpointerleave=e=>{ if(e.pointerType==='mouse') put(n-1,false); }; svg.onblur=()=>put(n-1,false);
   svg.onkeydown=e=>{ const k={ ArrowLeft:-1, ArrowRight:1 }[e.key]; if(k){ e.preventDefault(); put(at+k,true); } };
@@ -1236,7 +1236,7 @@ function itemPrice(id, L){   // L：値段の記録。表がない時は null、
   if(L===false){ el.innerHTML='<div class="sgh"><h3>値段の推移</h3></div><p class="sgn">記録を読み込めませんでした</p>'; return; }
   if(!L||(it.buy==null&&it.sell==null&&!L.length)){ el.hidden=true; return; }
   const cut=L.length>=PRICE_MAX ? +dayStart(L.at(-1).created_at)+DAY : 0;
-  el.hidden=false; drawPrice(el,priceDays(it,L,Math.max(+(MOCK?agoDays(119):PRICE_FROM),it.created_at?+dayStart(it.created_at):0,cut))); }
+  el.hidden=false; drawPrice(el,priceDays(it,L,Math.max(+(MOCK?agoDays(364):PRICE_FROM),it.created_at?+dayStart(it.created_at):0,cut))); }
 
 // 品目ごとの在庫の買値合計と、最近の動き。A：在庫の記録（まだ読めていない時は undefined）
 function drawMng(it, A){
@@ -1566,7 +1566,7 @@ const MANUAL=[
   ['直す・消す',['品目ページ右上の鉛筆を押すと、編集できます。直したら「保存」を押してください。','削除は編集画面の一番下です。消すと元に戻せません。']],
   ['出品文を作る',['品目ページの「出品用の説明文」を開きます。','実物を見て、商品の状態・裏印・付属品を選ぶと、説明文をコピーできます。','店舗共通の文は、ホームの一番下の「設定・控え」→「出品文の定型文」で決めます。']],
   ['ホームのランキング',['販売数・入荷数・在庫数の上位5品目が出ます。「上位50品目を見る」で続きを見られます。','「7日」「30日」「90日」「150日」で、数える期間を変えられます。']],
-  ['値段の推移を見る',['品目ページの「値段の推移」に、売値（赤）と買値（青）の動きが1本ずつ出ます。1点あたりの値段で、在庫数はかけていません。','線を指でなぞると、その日の値段が出ます。',`記録は${md(PRICE_FROM)}からです。`]],
+  ['値段の推移を見る',['品目ページの「値段の推移」に、売値（赤）と買値（青）の動きが1本ずつ出ます。1点あたりの値段で、在庫数はかけていません。','期間は、30日・90日・150日・1年で切り替えられます。','線を指でなぞると、その日の値段が出ます。',`記録は${md(PRICE_FROM)}からです。`]],
   ['ホームの項目',[['ランキング','販売数・入荷数・在庫数の上位50品目。販売数と入荷数は、7日・30日・90日・150日で切り替えられます'],['動いた品','この30日に在庫が増減した品'],['デッド在庫',`${DEADS[0]}日以上、在庫が動いていない品`],['補充の候補','この30日で2点以上売れ、残りが販売数以下の品'],['今日の登録','今日登録した品'],['在庫なし','在庫が0の品'],['要確認','空欄がある品と、要確認のメモがある品'],['値段の変更','この30日に基本の値段を変えた品'],['見分け','入力内容が同じで、区別がつかない品'],['写真なし','写真が付いていない品'],['写真棚','シリーズの写真が並ぶカタログ。ブランドを選んでいれば、そのブランドから開きます'],['設定・控え','最新の状態にする、出品文の定型文、データの書き出しなど']]],
   ['控えを取る',['ホームの一番下の「設定・控え」→「データを書き出す（控え）」で保存します。「全データ」は控え用、「CSV」は表計算用です。','写真の画像は入りません。']],
   ['困った時',[['新しい画面にならない','アプリを一度閉じて、開き直します'],['ほかの端末の変更が出ない','ホームの一番下の「設定・控え」→「最新の状態にする」を押します'],['合言葉を聞かれた','店の合言葉を入れます']]]];
