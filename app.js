@@ -1150,7 +1150,7 @@ function viewItem(id){
   const it = state.items.find(i=>i.id===id); if(!it) return go('/');
   const s = seriesById(it.series_id);
   const ph = it.photos||[];
-  const mg = margin(it), rate = mg!=null && it.sell ? `${Math.round(mg/it.sell*100)}%` : '', miss = missingOf(it);
+  const mg = margin(it), rate = mg!=null && it.sell ? `${Math.round(mg/it.sell*100)}%` : '—', miss = missingOf(it);
   $app.innerHTML = `
   <header class="bar"><div class="bar-row">
     <button class="back" id="bk">${ICON.back}${viaHome===id?(viaTo==='/'?'ホーム':'一覧'):esc(s?.name||'戻る')}</button>
@@ -1171,7 +1171,7 @@ function viewItem(id){
     <div class="pricecard num">
       <div class="buy"><i>買値</i><b>${yen(it.buy)}</b></div>
       <div class="sell"><i>売値</i><b>${yen(it.sell)}</b></div>
-      <div class="wide"><i>粗利</i><b>${yen(mg)}<small style="font-size:12px;color:var(--mute);font-weight:500">　${rate}</small></b></div>
+      <div class="wide"><i>粗利率</i><b>${rate}</b></div>
     </div>
     <div class="stockcard"><i>在庫</i>${stepHtml(it,true)}</div>
     ${hasItemInfo()?`<button type="button" class="wishb" id="wish"></button>`:''}
@@ -1283,9 +1283,9 @@ function drawGraph(it, L){
 // 品目ごとの在庫の買値合計と、最近の動き。A：在庫の記録（まだ読めていない時は undefined）
 function drawMng(it, A){
   const el=document.getElementById('mng'); if(!el) return;
-  const q=it.stock, mul=v=>v==null||q==null ? '—' : yen(v*q), mg=margin(it), S=A&&settle(A), last=S?.[0], n=last&&dayDiff(last.at), out=S&&(outOf(S).get(it.id)||0);
+  const q=it.stock, mul=v=>v==null||q==null ? '—' : yen(v*q), S=A&&settle(A), last=S?.[0], n=last&&dayDiff(last.at), out=S&&(outOf(S).get(it.id)||0);
   const c=(t,v,s='')=>`<div><dt>${t}</dt><dd>${v}${s?`<small>${s}</small>`:''}</dd></div>`;
-  el.innerHTML=c('在庫の買値合計',mul(it.buy))+c('売れた時の粗利',mul(mg))+c('最後に動いた日',!A?'…':last?md(new Date(last.at)):'記録なし',!last?'':n?`${n}日前`:'今日')+c('30日の販売数',!A?'…':String(out));
+  el.innerHTML=c('在庫の買値合計',mul(it.buy))+c('在庫の売値合計',mul(it.sell))+c('最後に動いた日',!A?'…':last?md(new Date(last.at)):'記録なし',!last?'':n?`${n}日前`:'今日')+c('30日の販売数',!A?'…':String(out));
 }
 async function loadPrices(id){
   const w=document.getElementById('phw'), el=document.getElementById('phist'); if(!w) return;
