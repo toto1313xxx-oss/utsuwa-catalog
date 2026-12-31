@@ -118,6 +118,11 @@ async function supaApi(){
   const chk = ({data,error}) => { if(error) throw error; return data; };
   // サーバーは1回に最大1000件しか返さないので、最後まで続けて読む
   const pend = new Map();   // 反映されたか分からない在庫の±（品目と向き → 印）。読み直して今の数が分かったら捨てる
+  const sendOnce = async (fn,args) => { for(let n=1;;n++){   // 印付きの在庫の変更を送る。返事が無ければ、同じ印で2回まで送り直す
+    const r=await Promise.race([sb.rpc(fn,args), new Promise(ok=>setTimeout(()=>ok({ error:new Error('network timeout') }),8000))]).catch(error=>({ error }));
+    if(!r.error) return r.data;
+    if(r.error.code || n>2) throw r.error;   // code があるのは、通信ではなくサーバーが断った時
+    await new Promise(ok=>setTimeout(ok,600*n)); } };
   const allRows = async (t,...keys) => { const out=[]; for(;;){ let q=sb.from(t).select('*'); keys.forEach(k=>q=q.order(k)); const r=chk(await q.range(out.length,out.length+999)); out.push(...r); if(r.length<1000) return out; } };
   return {
     sb,
@@ -132,12 +137,8 @@ async function supaApi(){
     },
     async adjust(id,d){   // 1回押すごとに印を付けて送る。通信が切れて送り直しても、同じ印は1度しか数えない
       const k=id+':'+d, key=pend.get(k)||crypto.randomUUID(); pend.set(k,key);
-      for(let n=1;;n++){
-        const r=await Promise.race([sb.rpc('adjust_stock_once',{ p_item:id, p_delta:d, p_key:key }), new Promise(ok=>setTimeout(()=>ok({ error:new Error('network timeout') }),8000))]).catch(error=>({ error }));
-        if(!r.error){ pend.delete(k); return r.data; }
-        if(r.error.code){ pend.delete(k); throw r.error; }   // 通信ではなく、サーバーが断った時
-        if(n>2) throw r.error;   // 印は残す。次に同じボタンを押した時に使う
-        await new Promise(ok=>setTimeout(ok,600*n)); } },
+      try{ const v=await sendOnce('adjust_stock_once',{ p_item:id, p_delta:d, p_key:key }); pend.delete(k); return v; }
+      catch(e){ if(e.code) pend.delete(k); throw e; } },   // 通信の失敗なら印は残す。次に同じボタンを押した時に使う
     async recent(since){ const out=[]; for(;;){ const r=chk(await sb.from('stock_log').select('id,item_id,delta,stock_after,created_at').gte('created_at',since).order('created_at',{ascending:false}).order('id',{ascending:false}).range(out.length,out.length+999)); out.push(...r); if(r.length<1000) return out; } },
     async pricesSince(t){ const {data,error}=await sb.from('price_log').select('*').gte('created_at',t).order('created_at',{ascending:false}).limit(1000); if(error){ if(['42P01','PGRST205'].includes(error.code)) return null; throw error; } return data; },
     async prices(id){ const {data,error}=await sb.from('price_log').select('*').eq('item_id',id).order('created_at',{ascending:false}).limit(100); if(error){ if(['42P01','PGRST205'].includes(error.code)) return null; throw error; } return data; },   // 表がまだない時は null
@@ -152,12 +153,9 @@ async function supaApi(){
       if(row.info){ const cur=iInfo(chk(await sb.from('items').select('info').eq('id',it.id).single())).wish, info={ ...row.info }; if(cur) info.wish=cur; else delete info.wish; row.info=info; }   // 入荷希望は品目ページで付け外しする。編集中に変わっていても、今の状態を残す
       return chk(await sb.from('items').update(row).eq('id',it.id).select().single());
     },
-    async setStock(id, from, to){   // 編集画面からの在庫変更：他の端末で変わっていたら止める。履歴も残す
-      const cur = chk(await sb.from('items').select('stock').eq('id',id).single()).stock;
-      if(cur===to) return;
-      if(cur!==from) throw stockConflict(cur);
-      if(to===null || cur===null) chk(await sb.rpc('set_stock_blank',{ p_item:id, p_from:cur, p_to:to }));   // 空欄との行き来は、入荷・販売に数えない
-      else chk(await sb.rpc('adjust_stock',{ p_item:id, p_delta:to-cur }));
+    async setStock(id, from, to, key){   // 編集画面からの在庫変更。確認と更新はDBの中で一度に行い、他の端末で変わっていたら止める
+      try{ return await sendOnce('set_stock_checked',{ p_item:id, p_from:from, p_to:to, p_key:key }); }
+      catch(e){ throw e.message==='stock changed' ? stockConflict(e.details?+e.details:null) : e; }
     },
     async setWish(id,on){ const info={ ...iInfo(chk(await sb.from('items').select('info').eq('id',id).single())) }; if(on) info.wish=new Date().toISOString(); else delete info.wish; return chk(await sb.from('items').update({ info }).eq('id',id).select('info').single()).info; },
     async deleteItem(id){ chk(await sb.from('items').delete().eq('id',id)); },
@@ -1374,6 +1372,7 @@ async function editItem(idq){
     guard=null; go('/edit/s/new'); };
   slb.onclick=async()=>{ const r=await pickSeries(sid.value,+slbr.value||0); if(!r||!form.isConnected) return; if(r.make) return makeSeries(r.name,r.brand); sid.value=r.id; drawSl(); slb.focus({ preventScroll:true }); };
   let auto=null;   // 自動で付けた番号。押し直しても同じ番号を使う
+  let stKey=null;   // 在庫の変更の印。返事が無くて押し直した時に、同じ変更だと分かるようにする
   form.onsubmit=async e=>{
     e.preventDefault(); if(up.busy()) return toast('写真を読み込み中です。少しお待ちください');
     const fd=new FormData(form), sv=document.getElementById('sv');
@@ -1390,12 +1389,13 @@ async function editItem(idq){
       if(!isNew && it.code===base.code && it.code.startsWith(UNSORTED_CODE+'-') && brandById(seriesById(it.series_id)?.brand_id)?.code!==UNSORTED_CODE) it.code='';   // ブランドが決まったら、仮の番号を正式な番号に替える
       if(!it.code){ const bid=seriesById(it.series_id).brand_id; if(auto?.bid!==bid) auto={ bid, code:await api.nextCode(bid) }; it.code=auto.code; }
       if(isNew){ it.id ||= crypto.randomUUID(); it.sort = Math.max(0,...state.items.map(i=>i.sort||0))+1; }
-      else if(it.stock!==(base.stock??null)) await api.setStock(it.id, base.stock??null, it.stock);
+      else if(it.stock!==(base.stock??null)){ const from=base.stock??null, k=from+'>'+it.stock; if(stKey?.k!==k) stKey={ k, id:crypto.randomUUID() };
+        await api.setStock(it.id, from, it.stock, stKey.id); base.stock=it.stock; stKey=null; }   // 在庫だけ済んで残りの保存に失敗しても、押し直しで二重に動かさない
       const saved = { ...(await api.saveItem(it, isNew?null:base)), stock:it.stock };
       await refreshAfter(()=>putLocal(state.items, saved)); guard=null; const ms=missingOf(saved); toast(ms.length?`保存しました（${ms.join('・')}は空欄）`:'保存しました'); leaveEdit('#/i/'+saved.id);
     }catch(err){
       if(err.code==='23505') auto=null;
-      if('stockNow' in err){ base.stock=err.stockNow; form.elements.stock.value=err.stockNow??''; showField(form,'stock'); toast(err.message); }
+      if('stockNow' in err){ stKey=null; base.stock=err.stockNow; form.elements.stock.value=err.stockNow??''; showField(form,'stock'); toast(err.message); }
       else toast('保存できませんでした：'+errMsg(err));
       sv.disabled=false; }
   };
@@ -1592,7 +1592,7 @@ const MANUAL=[
   ['在庫を増やす・減らす',['品目ページの在庫の「＋」「−」を1回押すと、1つ変わります。押した時点で保存されます。','減らした数はすべて「販売数」、増やした数は「入荷数」に数えます。破損や数え間違いで減らした分も、販売数に入ります。','編集画面で在庫を空欄にしたり、空欄に数を入れたりした分は、販売数にも入荷数にも数えません。']],
   ['品目を登録する',['ホームの「商品」（一覧では「登録」）→「品目を追加」を押します。','先にブランドを選ぶと、シリーズはそのブランドの分だけが写真で並びます。無い時は「新しく作る」を押します。','写真は、1 全体・2 図柄・3 刻印の順に撮ります。1枚目が一覧の表紙になります。','必須の欄はありません。分からない欄は空のまま保存でき、後から「要確認」で探せます。','管理番号は自動で付きます。','カップ＆ソーサーは「形・用途・寸法・数量（任意）」に、ソーサーの直径も入れられます。']],
   ['カップの形（リー・ピオニーなど）',()=>shapesHtml()],
-  ['直す・消す',['品目ページ右上の鉛筆を押すと、編集できます。直したら「保存」を押してください。','削除は編集画面の一番下です。消すと元に戻せません。']],
+  ['直す・消す',['品目ページ右上の鉛筆を押すと、編集できます。直したら「保存」を押してください。','編集している間に、ほかの端末で在庫が変わると、在庫を直して保存する時に知らせます。欄に今の数が入るので、確かめて直してから、もう一度保存してください。','削除は編集画面の一番下です。消すと元に戻せません。']],
   ['出品文を作る',['品目ページの「出品用の説明文」を開きます。','実物を見て、商品の状態・裏印・付属品を選ぶと、説明文をコピーできます。','店舗共通の文は、ホームの一番下の「設定・控え」→「出品文の定型文」で決めます。']],
   ['ホームのランキング',['販売数・入荷数・在庫数の上位5品目が出ます。「上位50品目を見る」で続きを見られます。','「7日」「30日」「90日」「150日」で、数える期間を変えられます。']],
   ['品目ページの数字',[['粗利率','売値のうち、利益が占める割合です。（売値−買値）÷売値で計算します。買値8,500円・売値17,000円なら50%です。シリーズの画面にも出ます。買値か売値が空欄の時や、売値が0円の時は「—」です'],['最後に動いた日','在庫を最後に増減した日'],['30日の販売数','この30日に減らした数の合計'],['在庫の履歴','増減した日時と数。新しい順に30件まで出ます'],['値段の変更履歴','買値・売値を変えた日と、前後の値段']]],
