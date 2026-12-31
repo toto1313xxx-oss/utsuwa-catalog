@@ -824,7 +824,7 @@ main.hml{flex:1;min-height:0;max-width:none;width:100%;margin:0;padding:0 0 var(
 @media(max-width:350px){.three .field label{letter-spacing:0;font-size:11.5px}}
 #saucer label{overflow:visible}   /* 隣が空いているので、狭い幅でも見出しを切らない */
 
-/* ===== 在庫の金額の折れ線（売値＝赤、買値＝青。色覚検査ずみの組み合わせ） ===== */
+/* ===== 値段の推移の折れ線（売値＝赤、買値＝青。色覚検査ずみの組み合わせ） ===== */
 .sgraph .ml{fill:none;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}.sgraph .ml.sell{stroke:#C0342B}.sgraph .ml.buy{stroke:#2460B8}
 .sgraph .mp{stroke:var(--paper);stroke-width:2}.sgraph .mp.sell{fill:#C0342B}.sgraph .mp.buy{fill:#2460B8}
 .mrd{display:grid;grid-template-columns:auto 1fr;gap:2px 12px;align-items:baseline;margin:4px 0 8px}.mrd>.num{grid-row:1/3;min-width:4.6em;align-self:center}
