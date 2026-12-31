@@ -1239,12 +1239,12 @@ function itemPrice(id, L){   // L：値段の記録。表がない時は null、
   const cut=L.length>=PRICE_MAX ? +dayStart(L.at(-1).created_at)+DAY : 0;
   el.hidden=false; drawPrice(el,priceDays(it,L,Math.max(+(MOCK?agoDays(364):PRICE_FROM),it.created_at?+dayStart(it.created_at):0,cut))); }
 
-// 品目ごとの在庫の買値合計と、最近の動き。A：在庫の記録（まだ読めていない時は undefined）
+// 品目ごとの最近の動き。A：在庫の記録（まだ読めていない時は undefined）
 function drawMng(it, A){
   const el=document.getElementById('mng'); if(!el) return;
-  const q=it.stock, mul=v=>v==null||q==null ? '—' : yen(v*q), S=A&&settle(A), last=S?.[0], n=last&&dayDiff(last.at), out=S&&(outOf(S).get(it.id)||0);
+  const S=A&&settle(A), last=S?.[0], n=last&&dayDiff(last.at), out=S&&(outOf(S).get(it.id)||0);
   const c=(t,v,s='')=>`<div><dt>${t}</dt><dd>${v}${s?`<small>${s}</small>`:''}</dd></div>`;
-  el.innerHTML=c('在庫の買値合計',mul(it.buy))+c('在庫の売値合計',mul(it.sell))+c('最後に動いた日',!A?'…':last?md(new Date(last.at)):'記録なし',!last?'':n?`${n}日前`:'今日')+c('30日の販売数',!A?'…':String(out));
+  el.innerHTML=c('最後に動いた日',!A?'…':last?md(new Date(last.at)):'記録なし',!last?'':n?`${n}日前`:'今日')+c('30日の販売数',!A?'…':String(out));
 }
 async function loadPrices(id){
   const w=document.getElementById('phw'), el=document.getElementById('phist'); if(!w) return;
