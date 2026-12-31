@@ -792,5 +792,24 @@ main.hml{flex:1;min-height:0;max-width:none;width:100%;margin:0;padding:0 0 var(
 .tile{background:var(--gz-porc);box-shadow:var(--gz-edge)}
 .ftl .ph{box-shadow:0 0 0 .5px rgba(120,98,55,.25),0 8px 16px -10px rgba(74,56,20,.5)}
 .band .iconbtn,.toc-head .iconbtn{box-shadow:inset 0 1px 0 rgba(255,255,255,.16)}
-.phgrid .add,#mkser{color:var(--goldtx)!important}
+.phgrid .add{color:var(--goldtx)!important}
 #toast{background:var(--gz-navy);box-shadow:inset 0 1px 0 rgba(255,255,255,.2),0 8px 18px -8px rgba(14,21,43,.7)}
+
+/* ===== シリーズを写真から選ぶ ===== */
+.slb{width:100%;min-height:64px;padding:8px 14px 8px 8px;border:1px solid var(--line);border-radius:12px;background:var(--gz-porc);box-shadow:var(--gz-edge);color:var(--ink);text-align:left;display:flex;align-items:center;gap:12px;cursor:pointer;touch-action:manipulation}
+.slb .ph{flex:none;width:52px;height:52px;border-radius:6px;background:#EFE9DD center/cover no-repeat}
+.slb .ph.empty{display:grid;place-items:center;font-family:var(--serif);font-size:20px;color:var(--goldtx)}
+.slt{flex:1;min-width:0;padding-left:4px}.slt b{display:block;font-size:16px;font-weight:600;line-height:1.35}.slt small{display:block;font-size:12px;color:#5B6072}
+.slb i{flex:none;font-style:normal;font-size:13px;color:var(--goldtx)}.slb i svg{display:block;width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.8}
+.spk .toc-title b{letter-spacing:.1em}
+.spk-q{flex:none;position:relative;padding:10px 14px 8px}.spk-q svg{position:absolute;left:28px;top:23px;width:18px;height:18px;stroke:#5B6072;fill:none;stroke-width:1.8;pointer-events:none}
+.spk-q input{width:100%;height:44px;padding:0 12px 0 42px;border:1px solid #D9CFBA;border-radius:10px;background:#fff;font-size:16px;outline:none;box-shadow:inset 0 1px 3px rgba(74,56,20,.14)}.spk-q input:focus{border-color:var(--gold)}
+.spk .spk-b[hidden]{display:none}.spk-q:has(+[hidden]){border-bottom:1px solid var(--line)}
+.spk-b{flex:none;display:flex;gap:7px;overflow-x:auto;padding:2px 14px 10px;border-bottom:1px solid var(--line);scrollbar-width:none;position:relative}.spk-b::-webkit-scrollbar{display:none}
+.spk-b button{flex:none;height:40px;padding:0 14px;border:1px solid #D9CFBA;border-radius:20px;background:var(--gz-porc);color:var(--ink);font-size:13.5px;white-space:nowrap;touch-action:manipulation}
+.spk-b [aria-pressed=true]{background:var(--gz-navy);border-color:var(--navy);color:#F4E6C8;font-weight:600}
+.spk .toc-body{padding:0 14px 16px;overscroll-behavior:contain}.spk h4{color:var(--goldtx);letter-spacing:.06em;margin:14px 0 8px}
+.spk-g{display:grid;grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:14px 10px}
+.spk .ftl{cursor:pointer}.spk .ftl .ph{margin-bottom:5px}.spk .ftl>b{font-size:13px;line-height:1.35;white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}.spk .ftl>small{font-size:11.5px}
+.spk .ftl:active{opacity:.7}.spk .ftl[aria-current] .ph{box-shadow:0 0 0 3px var(--gold)}.spk .ftl[aria-current]>small::before{content:"選択中　";color:var(--goldtx);font-weight:600}
+.spk-f{flex:none;display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:10px 14px calc(10px + var(--safe-b));background:var(--paper);border-top:1px solid var(--line)}.spk-f .btn{height:46px;font-size:14px;letter-spacing:.04em;padding:0 8px}

@@ -1273,7 +1273,6 @@ async function editItem(idq){
   if(!base) return go('/');
   const it = structuredClone(base);
   const cats = [...new Set([...CAT_ORDER, ...state.items.map(i=>i.category)])].filter(Boolean);
-  const seriesOpts = state.brands.map(b=>`<optgroup label="${esc(b.name)}">${state.series.filter(s=>s.brand_id===b.id).sort((x,y)=>x.name.localeCompare(y.name,'ja')).map(s=>`<option value="${esc(s.id)}" ${s.id===it.series_id?'selected':''}>${esc(s.name)}</option>`).join('')}${b.name!==UNSORTED && !state.series.some(s=>s.brand_id===b.id && s.name===UNSORTED)?`<option value="b:${b.id}">${esc(b.name)}（シリーズ不明）</option>`:''}</optgroup>`).join('');
   $app.innerHTML = `
   <header class="bar"><div class="bar-row">
     <button class="back" id="bk">${ICON.back}キャンセル</button>
@@ -1284,8 +1283,9 @@ async function editItem(idq){
     <div class="phgrid" id="phs"></div>
     <ol class="shots" aria-label="撮る写真">${SHOTS.map(([t,h])=>`<li><b>${t}</b><small>${h}</small></li>`).join('')}</ol>
     <p class="hint">1枚目が一覧の表紙になります。×で外せます。</p>
-    <div class="field"><label>シリーズ</label><select name="series_id"><option value="">未入力（分からない）</option>${seriesOpts}</select>
-      <p class="hint">無いシリーズは <a href="#/edit/s/new" id="mkser" style="color:var(--gold)">新規シリーズを作成</a>（入力と写真は残ります）<br>分からない欄は空のまま保存できます。後から「要確認」で探せます。</p></div>
+    <div class="field"><label for="slbr">ブランド</label><select id="slbr"><option value="">未入力（分からない）</option>${state.brands.filter(b=>b.name!==UNSORTED).map(b=>`<option value="${b.id}">${esc(b.name)}</option>`).join('')}</select></div>
+    <div class="field"><label id="sll">シリーズ</label><input type="hidden" name="series_id" value="${esc(seriesById(it.series_id)?it.series_id:'')}"><button type="button" class="slb" id="slb" aria-labelledby="sll slb"></button>
+      <p class="hint">分からない欄は空のまま保存できます。後から「要確認」で探せます。</p></div>
     <div class="two">
       <div class="field"><label>品目</label><input name="category" list="cats" value="${esc(it.category)}" placeholder="カップ＆ソーサー"><datalist id="cats">${cats.map(c=>`<option value="${esc(c)}">`).join('')}</datalist></div>
       <div class="field"><label>仕様（サイズ・種類）</label><input name="spec" value="${esc(it.spec)}" placeholder="27cm / トリオ"></div>
@@ -1334,9 +1334,16 @@ async function editItem(idq){
   const syncCat=()=>{ const c=form.elements.category.value, sc=form.querySelector('#saucer'); if(!sc) return;   // 品目に合わせて寸法の欄を替える。入力済みの直径は隠さない
     sc.hidden=!hasSaucer(c) && !form.elements.i_saucer.value; form.querySelector('#dialab').textContent=isMouth({ category:c })?'口径':'直径'; };
   form.elements.category.addEventListener('input',syncCat); syncCat();
-  document.getElementById('mkser').onclick=e=>{ e.preventDefault(); if(up.busy()) return toast('写真を読み込み中です。少しお待ちください');
-    draft={ hash:location.hash, base, it, fields:Object.fromEntries([...new FormData(form)].filter(([,v])=>typeof v==='string')), open:!!form.querySelector('details[open]') };
+  const slb=document.getElementById('slb'), slbr=document.getElementById('slbr'), sid=form.elements.series_id;   // series_id には、シリーズのid・「b:ブランドのid」（ブランドだけ分かる）・空 のどれかが入る
+  const drawSl=()=>{ const v=sid.value, x=v.startsWith('b:')?null:seriesById(v), bid=x?x.brand_id:+v.slice(2)||0, on=x&&x.name!==UNSORTED, h=on&&heroOf(x), ok=h&&photoUrl(h);
+    slbr.value=brandById(bid)?.name===UNSORTED||!bid?'':bid; const n=state.series.filter(s=>s.brand_id===+slbr.value&&s.name!==UNSORTED).length;
+    slb.innerHTML=(on?`<span class="ph ${ok?'':'empty'}" ${ok?bgS(h):''}>${ok?'':'器'}</span>`:'')+`<span class="slt"><b>${on?esc(x.name):'選ぶ'}</b><small>${on?itemsOf(x.id).length+'品目':slbr.value?`${esc(brandById(+slbr.value).name)}の${n}件から選びます`:'先にブランドを選ぶと絞られます'}</small></span><i>${on?'変更':ICON.next}</i>`; };
+  slbr.onchange=()=>{ sid.value=slbr.value?'b:'+slbr.value:''; drawSl(); };
+  drawSl();
+  const makeSeries=(name,brand)=>{ if(up.busy()) return toast('写真を読み込み中です。少しお待ちください');
+    draft={ hash:location.hash, base, it, name, brand, fields:Object.fromEntries([...new FormData(form)].filter(([,v])=>typeof v==='string')), open:!!form.querySelector('details[open]') };
     guard=null; go('/edit/s/new'); };
+  slb.onclick=async()=>{ const r=await pickSeries(sid.value,+slbr.value||0); if(!r||!form.isConnected) return; if(r.make) return makeSeries(r.name,r.brand); sid.value=r.id; drawSl(); slb.focus({ preventScroll:true }); };
   let auto=null;   // 自動で付けた番号。押し直しても同じ番号を使う
   form.onsubmit=async e=>{
     e.preventDefault(); if(up.busy()) return toast('写真を読み込み中です。少しお待ちください');
@@ -1371,6 +1378,46 @@ async function editItem(idq){
 }
 
 // シリーズが分からない品目の置き場所。ブランドだけ分かる時はそのブランドの、分からない時は「未分類」ブランドの「未分類」シリーズ
+/* シリーズを写真から選ぶ。only があれば、そのブランドの分だけを出す。端末の「戻る」でも閉じるよう履歴を1つ積み、閉じる時に戻す。返り値：{id}・{make,name,brand}・取り消しは undefined */
+const serHay = s => { const b=brandById(s.brand_id), si=sInfo(s); return norm([s.name,b?.name,bInfo(b).en,b?.code,si.en,si.code,s.memo,...itemsOf(s.id).map(i=>i.code)].filter(Boolean).join(' ')); };
+function pickSeries(cur,only){ return new Promise(res=>{
+  const el=document.createElement('div'); el.className='toc spk'; el.setAttribute('role','dialog'); el.setAttribute('aria-modal','true'); el.setAttribute('aria-label','シリーズを選ぶ');
+  const all=state.series.filter(s=>s.name!==UNSORTED&&(!only||s.brand_id===only)).map(s=>({ s, hay:serHay(s), n:itemsOf(s.id).length })).sort((a,b)=>jaSort(a.s.name,b.s.name));
+  const brands=state.brands.filter(b=>b.name!==UNSORTED);
+  const recent=[...new Set([...state.items].filter(i=>i.created_at).sort((a,b)=>a.created_at<b.created_at?1:-1).map(i=>i.series_id))].map(id=>all.find(x=>x.s.id===id)).filter(x=>x&&named(x.s)).slice(0,6);
+  let bid=only||0, q='', open=true;
+  el.innerHTML=`<div class="toc-head"><div class="toc-title"><div><b>シリーズを選ぶ</b>${only?`<small>${esc(brandById(only).name)}</small>`:''}</div></div><button type="button" class="iconbtn" data-x aria-label="閉じる">×</button></div>
+    <div class="spk-q">${ICON.search||''}<input type="search" id="spq" placeholder="${only?'名前・番号':'名前・ブランド・番号'}" aria-label="シリーズを検索" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"></div>
+    <div class="spk-b" id="spb" ${only?'hidden':''}></div><div class="toc-body" id="spl"></div>
+    <div class="spk-f"><button type="button" class="btn ghost" data-none>分からない</button><button type="button" class="btn ghost" data-make>新しく作る</button></div>`;
+  const $=x=>el.querySelector(x);
+  const finish=v=>{ if(!open) return; open=false; removeEventListener('popstate',onPop); el.remove(); document.body.style.overflow=''; res(v); };
+  let val, leaving=false; const onPop=()=>finish(val);
+  const close=v=>{ if(leaving) return; leaving=true; val=v; history.back(); setTimeout(()=>finish(val),600); };
+  el._close=()=>finish();
+  const tile=({s,n},wb)=>{ const h=heroOf(s), ok=photoUrl(h); return `<button type="button" class="ftl" data-id="${esc(s.id)}" ${s.id===cur?'aria-current="true"':''}><span class="ph ${ok?'':'empty'}" ${ok?bgS(h):''}>${ok?'':'器'}</span><b>${esc(s.name)}</b><small>${wb?esc(shortB(brandById(s.brand_id)?.name||'')):n+'品目'}</small></button>`; };
+  const sec=(t,l,wb)=>l.length?`<section><h4>${esc(t)}</h4><div class="spk-g">${l.map(x=>tile(x,wb)).join('')}</div></section>`:'';
+  const draw=()=>{
+    $('#spb').innerHTML=[{id:0,name:'すべて'},...brands].map(b=>`<button type="button" data-b="${b.id}" aria-pressed="${b.id===bid}">${esc(b.id?shortB(b.name):b.name)}</button>`).join('');
+    const w=norm(q).split(' ').filter(Boolean), hit=w.length?all.filter(x=>w.every(t=>x.hay.includes(t))):all, inB=bid?hit.filter(x=>x.s.brand_id===bid):hit;
+    let h='';
+    if(w.length){ const other=bid&&!inB.length; h=sec(other?'ほかのブランド':`${inB.length}件`,other?hit:inB,1);
+      if(!all.length||!hit.length) h=`<div class="empty-state"><b>「${esc(q.trim())}」は見つかりません</b>下の「新しく作る」で、この名前のシリーズを作れます</div>`; }
+    else { if(!bid) h+=sec('最近登録した品のシリーズ',recent,1);
+      h+=state.brands.filter(b=>!bid||b.id===bid).map(b=>sec(b.name,all.filter(x=>x.s.brand_id===b.id),0)).join(''); }
+    $('#spl').innerHTML=h||'<div class="empty-state"><b>まだシリーズがありません</b>下の「新しく作る」で作れます</div>'; $('#spl').scrollTop=0; };
+  $('#spq').oninput=e=>{ q=e.target.value; draw(); };
+  $('#spq').onkeydown=e=>{ if(e.key==='Enter'&&!e.isComposing){ e.preventDefault(); e.target.blur(); } };
+  el.onkeydown=e=>{ if(e.key==='Escape'&&!e.isComposing) close(); };
+  el.onclick=e=>{ const t=e.target.closest('button'); if(!t) return;
+    if(t.dataset.b!=null){ bid=+t.dataset.b; draw(); const on=$('#spb [aria-pressed=true]'); $('#spb').scrollLeft=on.offsetLeft-(el.clientWidth-on.offsetWidth)/2; }
+    else if(t.dataset.id) close({ id:t.dataset.id });
+    else if('none' in t.dataset) close({ id:bid?'b:'+bid:'' });
+    else if('make' in t.dataset) close({ make:true, name:q.trim(), brand:bid });
+    else if('x' in t.dataset) close(); };
+  document.body.appendChild(el); document.body.style.overflow='hidden'; draw(); $('[data-x]').focus({ preventScroll:true });
+  history.pushState(null,'',location.hash); addEventListener('popstate',onPop);
+}); }
 async function unsortedSeries(bid){
   const find=()=>{ const b=bid ? brandById(bid) : state.brands.find(b=>b.name===UNSORTED); return { b, s:b && state.series.find(s=>s.brand_id===b.id && s.name===UNSORTED) }; };
   let { b, s }=find(); if(s) return s.id;
@@ -1426,7 +1473,7 @@ function formHelp(f, extra){
 const blankName = (bid, id) => { const used=new Set(state.series.filter(x=>x.brand_id===bid && x.id!==id).map(x=>x.name)); let n=NONAME, k=2; while(used.has(n)) n=`${NONAME} ${k++}`; return n; };   // 同じブランドに同じ名前は置けないので番号を付ける
 function editSeries(id){
   const isNew = id==='new';
-  const base = isNew ? { brand_id: state.brand || state.brands[0]?.id, name:'', memo:'', hero_photo:'' } : seriesById(id);
+  const base = isNew ? { brand_id: draft?.brand || state.brand || state.brands[0]?.id, name:draft?.name||'', memo:'', hero_photo:'' } : seriesById(id);
   if(!base) return go('/');
   const s = structuredClone(base);
   const photos = isNew ? [] : [...new Set(itemsOf(id).flatMap(i=>i.photos||[]))];
@@ -1511,7 +1558,7 @@ const MANUAL=[
   ['並べ替える',['一覧と検索結果の上にある「安い順」「高い順」「名前順」「名前逆順」で並べ替えます。値段は売値で比べ、空欄の品は最後に出ます。「標準」で元の並びに戻ります。','写真棚は、並び順の欄から選びます。']],
   ['入荷希望',['品目ページの「入荷希望に入れる」を押すと、ホームの「入荷希望」の一覧に入ります。ほかの端末にも出ます。','もう一度押すと外れます。入荷しても自動では外れません。入れた後に在庫が増えると、ホームのカードに赤い丸が付きます。外すと消えます。']],
   ['在庫を増やす・減らす',['品目ページの在庫の「＋」「−」を1回押すと、1つ変わります。押した時点で保存されます。','減らした数はすべて「販売数」、増やした数は「入荷数」に数えます。破損や数え間違いで減らした分も、販売数に入ります。']],
-  ['品目を登録する',['ホームの「商品」（一覧では「登録」）→「品目を追加」を押します。','写真は、1 全体・2 図柄・3 刻印の順に撮ります。1枚目が一覧の表紙になります。','必須の欄はありません。分からない欄は空のまま保存でき、後から「要確認」で探せます。','管理番号は自動で付きます。','カップ＆ソーサーは「形・用途・寸法（任意）」に、ソーサーの直径も入れられます。']],
+  ['品目を登録する',['ホームの「商品」（一覧では「登録」）→「品目を追加」を押します。','先にブランドを選ぶと、シリーズはそのブランドの分だけが写真で並びます。無い時は「新しく作る」を押します。','写真は、1 全体・2 図柄・3 刻印の順に撮ります。1枚目が一覧の表紙になります。','必須の欄はありません。分からない欄は空のまま保存でき、後から「要確認」で探せます。','管理番号は自動で付きます。','カップ＆ソーサーは「形・用途・寸法（任意）」に、ソーサーの直径も入れられます。']],
   ['カップの形（リー・ピオニーなど）',()=>shapesHtml()],
   ['直す・消す',['品目ページ右上の鉛筆を押すと、編集できます。直したら「保存」を押してください。','削除は編集画面の一番下です。消すと元に戻せません。']],
   ['出品文を作る',['品目ページの「出品用の説明文」を開きます。','実物を見て、商品の状態・裏印・付属品を選ぶと、説明文をコピーできます。','店舗共通の文は、ホームの一番下の「設定・控え」→「出品文の定型文」で決めます。']],
