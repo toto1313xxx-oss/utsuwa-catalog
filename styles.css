@@ -509,7 +509,7 @@ details.opt>summary{list-style:none;cursor:pointer;min-height:48px;display:flex;
 details.opt>summary::-webkit-details-marker{display:none}
 details.opt>summary::after{content:"";width:8px;height:8px;border-right:2px solid var(--goldtx);border-bottom:2px solid var(--goldtx);transform:rotate(45deg) translateY(-2px);transition:transform .2s}
 details.opt[open]>summary::after{transform:rotate(-135deg)}
-details.opt .field input,details.opt .field select,details.opt .field textarea{background:#fff}
+details.opt .field input,details.opt .field select,details.opt .field textarea{background-color:#fff}
 .opt-note{margin:-6px 2px 0;font-size:12px;color:var(--mute);line-height:1.6}
 .opt-b{display:grid;gap:12px;padding-top:2px}
 .opt-b .sec{margin-top:6px}
@@ -796,11 +796,11 @@ main.hml{flex:1;min-height:0;max-width:none;width:100%;margin:0;padding:0 0 var(
 #toast{background:var(--gz-navy);box-shadow:inset 0 1px 0 rgba(255,255,255,.2),0 8px 18px -8px rgba(14,21,43,.7)}
 
 /* ===== シリーズを写真から選ぶ ===== */
-.slb{width:100%;min-height:64px;padding:8px 14px 8px 8px;border:1px solid var(--line);border-radius:12px;background:var(--gz-porc);box-shadow:var(--gz-edge);color:var(--ink);text-align:left;display:flex;align-items:center;gap:12px;cursor:pointer;touch-action:manipulation}
-.slb .ph{flex:none;width:52px;height:52px;border-radius:6px;background:#EFE9DD center/cover no-repeat}
-.slb .ph.empty{display:grid;place-items:center;font-family:var(--serif);font-size:20px;color:var(--goldtx)}
-.slt{flex:1;min-width:0;padding-left:4px}.slt b{display:block;font-size:16px;font-weight:600;line-height:1.35}.slt small{display:block;font-size:12px;color:#5B6072}
-.slb i{flex:none;font-style:normal;font-size:13px;color:var(--goldtx)}.slb i svg{display:block;width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.8}
+.slb{width:100%;height:46px;padding:0 14px;border:1px solid var(--line);border-radius:12px;background:var(--paper);color:var(--ink);font-size:16px;text-align:left;display:flex;align-items:center;gap:10px;cursor:pointer;touch-action:manipulation}
+.slb .ph{flex:none;width:34px;height:34px;margin-left:-8px;border-radius:6px;background:#EFE9DD center/cover no-repeat}
+.slb .ph.empty{display:grid;place-items:center;font-family:var(--serif);font-size:15px;color:var(--goldtx)}
+.slt{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.slt small{margin-left:10px;font-size:12px;color:#5B6072}
+.slb i{flex:none;font-style:normal;font-size:13px;color:var(--goldtx)}.slb i svg{display:block;width:16px;height:16px;margin-right:-3px;stroke:currentColor;fill:none;stroke-width:2}
 .spk .toc-title b{letter-spacing:.1em}
 .spk-q{flex:none;position:relative;padding:10px 14px 8px}.spk-q svg{position:absolute;left:28px;top:23px;width:18px;height:18px;stroke:#5B6072;fill:none;stroke-width:1.8;pointer-events:none}
 .spk-q input{width:100%;height:44px;padding:0 12px 0 42px;border:1px solid #D9CFBA;border-radius:10px;background:#fff;font-size:16px;outline:none;box-shadow:inset 0 1px 3px rgba(74,56,20,.14)}.spk-q input:focus{border-color:var(--gold)}
@@ -813,3 +813,13 @@ main.hml{flex:1;min-height:0;max-width:none;width:100%;margin:0;padding:0 0 var(
 .spk .ftl{cursor:pointer}.spk .ftl .ph{margin-bottom:5px}.spk .ftl>b{font-size:13px;line-height:1.35;white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}.spk .ftl>small{font-size:11.5px}
 .spk .ftl:active{opacity:.7}.spk .ftl[aria-current] .ph{box-shadow:0 0 0 3px var(--gold)}.spk .ftl[aria-current]>small::before{content:"選択中　";color:var(--goldtx);font-weight:600}
 .spk-f{flex:none;display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:10px 14px calc(10px + var(--safe-b));background:var(--paper);border-top:1px solid var(--line)}.spk-f .btn{height:46px;font-size:14px;letter-spacing:.04em;padding:0 8px}
+
+/* ===== 入力欄を揃える：高さ46px、文字は左から14px、右の印は右から14px、見出しは必ず1行 ===== */
+.two,.three{gap:10px;align-items:end}
+.two{grid-template-columns:repeat(2,minmax(0,1fr))}
+.field label{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.field select{appearance:none;-webkit-appearance:none;padding-right:34px;text-overflow:ellipsis;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2382622C' stroke-width='2.4'%3E%3Cpath d='M5 9l7 7 7-7'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 13px center;background-size:14px}
+.field input[list]::-webkit-calendar-picker-indicator{display:none!important}
+.opt-b{gap:14px}
+@media(max-width:350px){.three .field label{letter-spacing:0;font-size:11.5px}}
+#saucer label{overflow:visible}   /* 隣が空いているので、狭い幅でも見出しを切らない */

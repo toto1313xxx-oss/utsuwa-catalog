@@ -426,9 +426,8 @@ function itemFacts(it){
 }
 const U=(u,inp)=>`<div class="u" data-u="${u}">${inp}</div>`;   // 単位を欄の右端に表示
 function itemInfoFields(it){ const i=iInfo(it); const n=(k,ph)=>`<input name="i_${k}" inputmode="decimal" value="${esc(i[k]??'')}" placeholder="${ph}">`;
-  return `<div class="sec">形・用途・寸法・数量</div>
-  <div class="three"><div class="field"><label id="dialab">${isMouth(it)?'口径':'直径'}</label>${U('cm',n('dia',isMouth(it)?'':'27'))}</div><div class="field"><label>高さ</label>${U('cm',n('h',''))}</div><div class="field"><label>容量</label>${U('ml',n('cap',''))}</div></div>
-  <div class="two" id="saucer" ${hasSaucer(it.category)||i.saucer?'':'hidden'}><div class="field"><label>ソーサーの直径</label>${U('cm',n('saucer','15'))}</div></div>
+  return `<div class="three"><div class="field"><label id="dialab">${isMouth(it)?'口径':'直径'}</label>${U('cm',n('dia',isMouth(it)?'':'27'))}</div><div class="field"><label>高さ</label>${U('cm',n('h',''))}</div><div class="field"><label>容量</label>${U('ml',n('cap',''))}</div></div>
+  <div class="three" id="saucer" ${hasSaucer(it.category)||i.saucer?'':'hidden'}><div class="field"><label>ソーサーの直径</label>${U('cm',n('saucer','15'))}</div></div>
   <div class="three"><div class="field"><label>幅</label>${U('cm',n('w',''))}</div><div class="field"><label>奥行</label>${U('cm',n('d',''))}</div><div class="field"><label>数量</label><input name="i_qty" value="${esc(i.qty||'')}" placeholder="ペア"></div></div>
   <div class="two"><div class="field"><label>形の名前</label><input name="i_shape" value="${esc(i.shape||'')}" placeholder="リー"></div><div class="field"><label>用途</label><select name="i_use"><option value="">—</option>${[...new Set([...USES,i.use].filter(Boolean))].map(x=>`<option ${i.use===x?'selected':''}>${esc(x)}</option>`).join('')}</select></div></div>`; }
 // 全角・カンマ・単位は受け付け、1つの数字として読めないものは黙って直さず知らせる
@@ -1299,11 +1298,11 @@ async function editItem(idq){
       <div class="field"><label>色${it.color_est?'（写真から推定）':''}</label><select name="color"><option value="">未設定</option>${COLORS.map(([c])=>`<option ${it.color===c?'selected':''}>${c}</option>`).join('')}</select></div>
       <div class="field"><label>メモ</label><input name="memo" value="${esc(it.memo)}" placeholder="共箱 など"></div>
     </div>
-    ${hasItemInfo()?`<details class="opt" ${Object.keys(iInfo(it)).some(k=>k!=='wish')?'open':''}><summary>形・用途・寸法（任意）</summary><div class="opt-b">
+    ${hasItemInfo()?`<details class="opt" ${Object.keys(iInfo(it)).some(k=>k!=='wish')?'open':''}><summary>形・用途・寸法・数量（任意）</summary><div class="opt-b">
       ${itemInfoFields(it)}
     </div></details>`:''}
     <div class="two">
-      <div class="field"><label>要確認のメモ（空欄で解除）</label><input name="needs_check" value="${esc(it.needs_check)}"></div>
+      <div class="field"><label>要確認のメモ</label><input name="needs_check" value="${esc(it.needs_check)}" placeholder="空欄で解除"></div>
       <div class="field"><label>管理番号</label><input name="code" value="${esc(it.code)}" placeholder="自動で付けます" autocapitalize="characters" spellcheck="false"></div>
     </div>
     <div class="savebar"><button class="btn" type="submit" id="sv">保存</button></div>
@@ -1337,7 +1336,7 @@ async function editItem(idq){
   const slb=document.getElementById('slb'), slbr=document.getElementById('slbr'), sid=form.elements.series_id;   // series_id には、シリーズのid・「b:ブランドのid」（ブランドだけ分かる）・空 のどれかが入る
   const drawSl=()=>{ const v=sid.value, x=v.startsWith('b:')?null:seriesById(v), bid=x?x.brand_id:+v.slice(2)||0, on=x&&x.name!==UNSORTED, h=on&&heroOf(x), ok=h&&photoUrl(h);
     slbr.value=brandById(bid)?.name===UNSORTED||!bid?'':bid; const n=state.series.filter(s=>s.brand_id===+slbr.value&&s.name!==UNSORTED).length;
-    slb.innerHTML=(on?`<span class="ph ${ok?'':'empty'}" ${ok?bgS(h):''}>${ok?'':'器'}</span>`:'')+`<span class="slt"><b>${on?esc(x.name):'選ぶ'}</b><small>${on?itemsOf(x.id).length+'品目':slbr.value?`${esc(brandById(+slbr.value).name)}の${n}件から選びます`:'先にブランドを選ぶと絞られます'}</small></span><i>${on?'変更':ICON.next}</i>`; };
+    slb.innerHTML=(on?`<span class="ph ${ok?'':'empty'}" ${ok?bgS(h):''}>${ok?'':'器'}</span>`:'')+`<span class="slt">${on?esc(x.name):`選ぶ<small>${slbr.value?`${n}件`:'ブランドで絞れます'}</small>`}</span><i>${on?'変更':ICON.next}</i>`; };
   slbr.onchange=()=>{ sid.value=slbr.value?'b:'+slbr.value:''; drawSl(); };
   drawSl();
   const makeSeries=(name,brand)=>{ if(up.busy()) return toast('写真を読み込み中です。少しお待ちください');
@@ -1490,7 +1489,7 @@ function editSeries(id){
     </div>
     <div class="field"><label>シリーズ名</label><input name="name" placeholder="空欄なら「名称未入力」で保存" value="${esc(s.name)}"></div>
     <div class="field"><label>メモ（アンティーク等・タイルに表示）</label><input name="memo" value="${esc(s.memo)}"></div>
-    ${hasDesc()?`<div class="field"><label>シリーズの説明文（カタログ・出品文に使います）</label><textarea name="description" rows="5">${esc(s.description||'')}</textarea></div>`:''}
+    ${hasDesc()?`<div class="field"><label>説明文（カタログ・出品文に使います）</label><textarea name="description" rows="5">${esc(s.description||'')}</textarea></div>`:''}
     ${hasInfo()?seriesInfoFields(s):''}
     <div class="sec">表紙写真</div>
     <div class="phgrid" id="hero"></div>
@@ -1558,7 +1557,7 @@ const MANUAL=[
   ['並べ替える',['一覧と検索結果の上にある「安い順」「高い順」「名前順」「名前逆順」で並べ替えます。値段は売値で比べ、空欄の品は最後に出ます。「標準」で元の並びに戻ります。','写真棚は、並び順の欄から選びます。']],
   ['入荷希望',['品目ページの「入荷希望に入れる」を押すと、ホームの「入荷希望」の一覧に入ります。ほかの端末にも出ます。','もう一度押すと外れます。入荷しても自動では外れません。入れた後に在庫が増えると、ホームのカードに赤い丸が付きます。外すと消えます。']],
   ['在庫を増やす・減らす',['品目ページの在庫の「＋」「−」を1回押すと、1つ変わります。押した時点で保存されます。','減らした数はすべて「販売数」、増やした数は「入荷数」に数えます。破損や数え間違いで減らした分も、販売数に入ります。']],
-  ['品目を登録する',['ホームの「商品」（一覧では「登録」）→「品目を追加」を押します。','先にブランドを選ぶと、シリーズはそのブランドの分だけが写真で並びます。無い時は「新しく作る」を押します。','写真は、1 全体・2 図柄・3 刻印の順に撮ります。1枚目が一覧の表紙になります。','必須の欄はありません。分からない欄は空のまま保存でき、後から「要確認」で探せます。','管理番号は自動で付きます。','カップ＆ソーサーは「形・用途・寸法（任意）」に、ソーサーの直径も入れられます。']],
+  ['品目を登録する',['ホームの「商品」（一覧では「登録」）→「品目を追加」を押します。','先にブランドを選ぶと、シリーズはそのブランドの分だけが写真で並びます。無い時は「新しく作る」を押します。','写真は、1 全体・2 図柄・3 刻印の順に撮ります。1枚目が一覧の表紙になります。','必須の欄はありません。分からない欄は空のまま保存でき、後から「要確認」で探せます。','管理番号は自動で付きます。','カップ＆ソーサーは「形・用途・寸法・数量（任意）」に、ソーサーの直径も入れられます。']],
   ['カップの形（リー・ピオニーなど）',()=>shapesHtml()],
   ['直す・消す',['品目ページ右上の鉛筆を押すと、編集できます。直したら「保存」を押してください。','削除は編集画面の一番下です。消すと元に戻せません。']],
   ['出品文を作る',['品目ページの「出品用の説明文」を開きます。','実物を見て、商品の状態・裏印・付属品を選ぶと、説明文をコピーできます。','店舗共通の文は、ホームの一番下の「設定・控え」→「出品文の定型文」で決めます。']],
