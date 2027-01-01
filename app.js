@@ -945,24 +945,35 @@ async function loadHomeLog(top=0){   // 在庫の記録は一覧と別に読む�
 /* ---------- 写真で探す ---------- */
 // 画像の特徴ベクトル（embed.js）で全写真と照合し、シリーズごとに一番近い写真の近さで並べる
 // 後から追加された写真は端末で特徴を作り、この端末に保存（次回からは計算しない）
-let EM=null, EIDX=null;
+let EM=null, EIDX=null, embP=null, embX={};   // embX：この端末で計算した分（保存する中身）
 const EMB_KEY='tw_emb_v1';
-async function loadEmb(){
-  if(!EM) EM = await import('./embed.js');
-  if(!EIDX){
-    EIDX = await EM.loadIndex();
-    try{ const ex=JSON.parse(localStorage.getItem(EMB_KEY)||'{}'); for(const [k,v] of Object.entries(ex)) EIDX.set(k,EM.unpack(EM.fromB64(v))); }catch(e){}
-  }
+const loadEmb = () => embP ||= (async()=>{
+  EM = await import('./embed.js'); const m = await EM.loadIndex();
+  try{ embX=JSON.parse(localStorage.getItem(EMB_KEY)||'{}')||{}; for(const [k,v] of Object.entries(embX)) try{ m.set(k,EM.unpack(EM.fromB64(v))); }catch(e){ delete embX[k]; } }catch(e){ embX={}; }
+  EIDX=m;
+})().catch(e=>{ embP=null; throw e; });
+const saveEmb = () => { try{ localStorage.setItem(EMB_KEY, JSON.stringify(embX)); }catch(e){} };
+let embQ=Promise.resolve();   // 計算は1枚ずつ順番に
+const embed1 = b => { const r=embQ.then(()=>EM.embed(b)); embQ=r.catch(()=>{}); return r; };
+const embRun=new Map();   // 計算中の写真。閉じてすぐ開き直しても、同じ写真を二重に計算しない
+function embPhoto(p){
+  if(!embRun.has(p)) embRun.set(p,(async()=>{
+    let t; const c=new AbortController(), late=new Promise((_,ng)=>{ t=setTimeout(()=>{ c.abort(); ng(new Error('timeout')); },15000); });   // 読み込みが止まった写真も飛ばす
+    const get=async()=>{ const r=await fetch(await smallUrl(p),{ mode:'cors', signal:c.signal }); if(!r.ok) throw new Error('image '+r.status); return r.blob(); };
+    let b; try{ b=await Promise.race([get(),late]); } finally{ clearTimeout(t); }
+    const v=await embed1(b); EIDX.set(p,v); embX[p]=EM.toB64(EM.pack(v));
+  })().finally(()=>embRun.delete(p)));
+  return embRun.get(p);
 }
-async function ensureEmb(photos, prog){
-  const miss = photos.filter(p=>!EIDX.has(p) && photoUrl(p)); if(!miss.length) return;
-  let ex={}; try{ ex=JSON.parse(localStorage.getItem(EMB_KEY)||'{}'); }catch(e){}
-  for(let i=0;i<miss.length;i++){ const p=miss[i];
-    try{ const v=await EM.embed(await smallUrl(p)); EIDX.set(p,v); ex[p]=EM.toB64(EM.pack(v)); }catch(e){}
-    prog?.(i+1, miss.length);
-    if(i%5===4){ try{ localStorage.setItem(EMB_KEY, JSON.stringify(ex)); }catch(e){} }
+const embMiss = photos => photos.filter(p=>!EIDX.has(p) && photoUrl(p));
+async function ensureEmb(miss, prog, alive){   // 閉じたら（alive が偽）残りはやめる。済んだ分は保存し、次回は続きから
+  for(let i=0;i<miss.length && alive();i++){
+    try{ if(!EIDX.has(miss[i])) await embPhoto(miss[i]); }catch(e){}   // 読めない写真は飛ばす
+    if(i%5===4) saveEmb();
+    if(alive()) prog(i+1);
+    await new Promise(ok=>setTimeout(ok));   // 押した操作を先に通す
   }
-  try{ localStorage.setItem(EMB_KEY, JSON.stringify(ex)); }catch(e){}
+  saveEmb();
 }
 function photoOwners(){
   const m=new Map();
@@ -988,19 +999,19 @@ async function photoSearch(file){
     <div class="ps-stage" id="psstage" hidden></div>
     <div class="toc-body" id="psres"><div class="muted">照合しています…</div></div>`;
   document.body.appendChild(el); document.body.style.overflow='hidden';
-  const close=()=>{ alive=false; el.remove(); document.body.style.overflow=''; URL.revokeObjectURL(url); }; el._close=close;
+  const close=()=>{ alive=false; if(EIDX) saveEmb(); el.remove(); document.body.style.overflow=''; URL.revokeObjectURL(url); }; el._close=close;
   el.querySelector('[data-x]').onclick=close;
   el.querySelectorAll('[data-again]').forEach(b=>b.onclick=()=>{ const src=b.dataset.again; close(); pickPhoto(src); });
   const stageEl=el.querySelector('#psstage');
   const setStage=(txt)=>{ stageEl.hidden=!txt; stageEl.innerHTML=txt||''; };
   const slow=setTimeout(()=>alive&&setStage('<span class="ps-spin"></span>照合の準備をしています（初回だけ時間がかかります）'),800);
   let q;
-  try{ await loadEmb(); q = await EM.embed(file); }
-  catch(e){ clearTimeout(slow); setStage(''); el.querySelector('#psres').innerHTML='<div class="empty-state"><b>照合できませんでした</b>通信状態を確かめて、もう一度お試しください</div>'; return; }
+  try{ await loadEmb(); if(!alive) return clearTimeout(slow); q = await embed1(file); }
+  catch(e){ clearTimeout(slow); if(!alive) return; setStage(''); el.querySelector('#psres').innerHTML='<div class="empty-state"><b>照合できませんでした</b>通信状態を確かめて、もう一度お試しください</div>'; return; }
   clearTimeout(slow);
-  const owners=photoOwners();
-  await ensureEmb([...owners.keys()], (i,n)=>alive&&setStage(`<span class="ps-spin"></span>新しく追加された写真を読み込んでいます… ${i}/${n}`));
   if(!alive) return; setStage('');
+  const owners=photoOwners(), miss=embMiss([...owners.keys()]), late=new Set(miss);
+  let done=!miss.length;   // 全部の写真を照合し終えたか。終わるまでは、初めからある分だけで並べる（計算が進むたびに順番を変えない）
   const L=EM.LEVEL;
   // AI判定（Claude Haiku）：今の候補（最大6件）から同じ柄を選ばせる。範囲（ブランド）ごとに1回
   const ai=new Map();   // scope → {st:'run'|'done'|'err', ids:[シリーズid], pick, conf}
@@ -1008,7 +1019,7 @@ async function photoSearch(file){
   const toB64=b=>new Promise((ok,ng)=>{ const fr=new FileReader(); fr.onload=()=>ok(String(fr.result).split(',')[1]||''); fr.onerror=ng; fr.readAsDataURL(b); });
   const srcOf=p=>!p||/^https:/.test(p) ? null : p.includes('/') ? 'store:'+p : 'repo:'+p;
   async function runAI(sc, list){
-    if(!api.aiPick || ai.has(sc)) return;
+    if(!alive || !api.aiPick || ai.has(sc)) return;
     const cs=list.map(c=>({ s:srcOf(c.p), l:`${brandById(c.o.series.brand_id)?.name||''} ${c.o.series.name}`.slice(0,80), id:c.o.series.id })).filter(x=>x.s);
     if(!cs.length) return;
     const st={ st:'run', ids:cs.map(x=>x.id) }; ai.set(sc,st); draw();
@@ -1025,30 +1036,34 @@ async function photoSearch(file){
     el.querySelector('#psscope').innerHTML=scopes.map(([id,n])=>`<button class="pschip ${scope===id?'on':''}" data-sc="${id}">${esc(n)}</button>`).join('');
     el.querySelectorAll('[data-sc]').forEach(b=>b.onclick=()=>{ scope=+b.dataset.sc; draw(); });
     const best=new Map();
-    for(const [p,o] of owners){ if(!o.series || !(scope===0 || o.series.brand_id===scope)) continue; const f=EIDX.get(p); if(!f) continue;
+    for(const [p,o] of owners){ if(!o.series || !(scope===0 || o.series.brand_id===scope) || (!done && late.has(p))) continue; const f=EIDX.get(p); if(!f) continue;
       const sc=EM.cos(q,f); const cur=best.get(o.series.id); if(!cur || sc>cur.sc) best.set(o.series.id,{sc,p,o}); }
     let list=[...best.values()].sort((a,b)=>b.sc-a.sc).slice(0,6);
-    if(!ai.has(scope) && list.length){ const sc=scope, l=list; setTimeout(()=>runAI(sc, l)); }
+    if(done && !ai.has(scope) && list.length){ const sc=scope, l=list; setTimeout(()=>runAI(sc, l)); }
     const A=ai.get(scope), aiId = A?.st==='done' && A.pick>=0 ? A.ids[A.pick] : null;
     if(aiId){ const k=list.findIndex(c=>c.o.series.id===aiId); if(k>0) list=[list[k],...list.slice(0,k),...list.slice(k+1)]; }   // AIが選んだものを先頭に
     const AI_LAB={ high:'AI判定', mid:'AI判定（たぶん）', low:'AI判定（自信なし）' };
     const aiNote = !A ? '' : A.st==='run' ? '<div class="ps-ai-note"><span class="ps-spin"></span>AIが候補を確認しています…</div>'
       : A.st==='err' ? '<div class="ps-ai-note">AI判定は使えませんでした。下の候補はそのまま使えます。</div>'
       : A.pick<0 ? '<div class="ps-weak">AI判定：候補の中に同じ柄はなさそうです。未登録の柄かもしれません。</div>' : '';
-    el.querySelector('#pss').textContent = `${scope===0?'全ブランド':(brandById(scope)?.name||'')}から ${best.size} シリーズを照合`;
-    const weak = list.length && list[0].sc < L.mid && !(aiId && A.conf!=='low');   // AIがはっきり選んだ時は出さない
+    el.querySelector('#pss').textContent = `${scope===0?'全ブランド':(brandById(scope)?.name||'')}から ${best.size} シリーズを照合${done?'':'（途中）'}`;
+    const weak = done && list.length && list[0].sc < L.mid && !(aiId && A.conf!=='low');   // AIがはっきり選んだ時は出さない
     const lab = sc => sc>=L.high ? '<em class="ps-lv hi">近い</em>' : sc>=L.mid ? '<em class="ps-lv">やや近い</em>' : '';
-    el.querySelector('#psres').innerHTML = list.length ? aiNote+(weak && !(A?.st==='done' && A.pick<0)?'<div class="ps-weak">登録されているシリーズに、はっきり近いものは見つかりませんでした。似ている順に出しています。未登録の柄かもしれません。</div>':'')+`<h4>候補</h4>`+list.map((c,k)=>{
+    el.querySelector('#psres').innerHTML = list.length ? aiNote+(weak && !(A?.st==='done' && A.pick<0)?'<div class="ps-weak">登録されているシリーズに、はっきり近いものは見つかりませんでした。似ている順に出しています。未登録の柄かもしれません。</div>':'')+`<h4>${done?'候補':'途中の候補'}</h4>`+list.map((c,k)=>{
       const pct=Math.round(100*(c.sc-0.80)/(0.95-0.80));   // 近さ（0.80〜0.95）をそのまま帯の長さに
       const isAI = aiId && c.o.series.id===aiId;
       return `<button class="ps-row ${isAI?'ai':''}" data-s="${esc(c.o.series.id)}" data-i="${esc(c.o.item?.id||'')}">
         <span class="ps-rank">${k+1}</span><span class="toc-ph" ${bgS(c.p)}></span>
         <span class="toc-name"><b class="tocb">${esc(brandById(c.o.series.brand_id)?.name||'')}</b>${esc(c.o.series.name)}${isAI?`<em class="ps-ai ${A.conf}">${AI_LAB[A.conf]||'AI判定'}</em>`:lab(c.sc)}${c.o.item?`<small class="ps-it">${esc(itemTitle(c.o.item))}　売 ${yen(c.o.item.sell)}</small>`:''}
           <span class="ps-bar ${c.sc<L.mid?'lo':''}"><i style="width:${Math.max(4,Math.min(100,pct))}%"></i></span></span></button>`; }).join('')
-      : '<div class="empty-state"><b>候補がありません</b>ブランドを「全ブランド」にしてお試しください</div>';
+      : !done ? '<div class="muted">新しい写真を確認しています…</div>' : '<div class="empty-state"><b>候補がありません</b>ブランドを「全ブランド」にしてお試しください</div>';
     el.querySelectorAll('.ps-row').forEach(b=>b.onclick=()=>{ close(); go(b.dataset.i ? '/i/'+b.dataset.i : '/s/'+b.dataset.s); });
   };
   draw();
+  if(done) return;
+  const N=miss.length; setStage(`<span class="ps-spin"></span><span>候補は途中です。新しい写真を確認中 <span class="num" id="psn">0/${N}</span></span>`);
+  await ensureEmb(miss, n=>{ stageEl.querySelector('#psn').textContent=`${n}/${N}`; }, ()=>alive);
+  if(!alive) return; done=true; setStage(''); draw();   // 並べ直すのは、ここの1回だけ
 }
 
 /* ---------- table of contents ---------- */
@@ -1586,13 +1601,13 @@ function addMenu(){
 }
 // 取り扱い説明書。画面の動きを変えたら、ここも直す
 const MANUAL=[
-  ['品目を探す',['ホーム上の検索欄を押すと、「色」「値段」「種別」「ブランド」のボタンと写真が出ます。押すたびに絞り込まれます。各段で選べるのは1つで、もう一度押すと外れます。横に送ると続きがあります。','名前・番号・金額を打って探すこともできます。ボタンと一緒に使えます。「写真」「表」で見え方を切り替え、「やめる」で元の画面に戻ります。色を登録していない品は「色未入力」に出ます。','「写真で探す」（一覧では「写真」）を押して器を撮ると、似ているシリーズを近い順に出します。違うこともあるので、写真を見比べてください。','ブランドから探す時は、ホームの「ブランド」を押し、ブランド名を押します。一覧の画面では、検索欄の下の「ブランド」で出し入れできます。','カップ＆ソーサーやプレートなど、形から探す時は「種別」を押します。ブランドと両方選ぶと、そのブランドの中だけを出します。','「ホーム」を押すと、検索やブランド・種別の選択をやめて、最初の画面に戻ります。シリーズごとに写真を並べて見る時は、ホームの下の方の「写真棚」を押します。']],
+  ['品目を探す',['ホーム上の検索欄を押すと、「色」「値段」「種別」「ブランド」のボタンと写真が出ます。押すたびに絞り込まれます。各段で選べるのは1つで、もう一度押すと外れます。横に送ると続きがあります。','名前・番号・金額を打って探すこともできます。ボタンと一緒に使えます。「写真」「表」で見え方を切り替え、「やめる」で元の画面に戻ります。色を登録していない品は「色未入力」に出ます。','「写真で探す」（一覧では「写真」）を押して器を撮ると、似ているシリーズを近い順に出します。違うこともあるので、写真を見比べてください。新しい端末では、初めに途中の候補が出ます。確認が終わると並び直します。','ブランドから探す時は、ホームの「ブランド」を押し、ブランド名を押します。一覧の画面では、検索欄の下の「ブランド」で出し入れできます。','カップ＆ソーサーやプレートなど、形から探す時は「種別」を押します。ブランドと両方選ぶと、そのブランドの中だけを出します。','「ホーム」を押すと、検索やブランド・種別の選択をやめて、最初の画面に戻ります。シリーズごとに写真を並べて見る時は、ホームの下の方の「写真棚」を押します。']],
   ['並べ替える',['一覧と検索結果の上にある「安い順」「高い順」「名前順」「名前逆順」で並べ替えます。値段は売値で比べ、空欄の品は最後に出ます。「標準」で元の並びに戻ります。','写真棚は、並び順の欄から選びます。']],
   ['入荷希望',['品目ページの「入荷希望に入れる」を押すと、ホームの「入荷希望」の一覧に入ります。ほかの端末にも出ます。','もう一度押すと外れます。入荷しても自動では外れません。入れた後に在庫が増えると、ホームのカードに赤い丸が付きます。外すと消えます。']],
   ['在庫を増やす・減らす',['品目ページの在庫の「＋」「−」を1回押すと、1つ変わります。押した時点で保存されます。','減らした数はすべて「販売数」、増やした数は「入荷数」に数えます。破損や数え間違いで減らした分も、販売数に入ります。','編集画面で在庫を空欄にしたり、空欄に数を入れたりした分は、販売数にも入荷数にも数えません。']],
   ['品目を登録する',['ホームの「商品」（一覧では「登録」）→「品目を追加」を押します。','先にブランドを選ぶと、シリーズはそのブランドの分だけが写真で並びます。無い時は「新しく作る」を押します。','写真は、1 全体・2 図柄・3 刻印の順に撮ります。1枚目が一覧の表紙になります。','必須の欄はありません。分からない欄は空のまま保存でき、後から「要確認」で探せます。','管理番号は自動で付きます。','カップ＆ソーサーは「形・用途・寸法・数量（任意）」に、ソーサーの直径も入れられます。']],
   ['カップの形（リー・ピオニーなど）',()=>shapesHtml()],
-  ['直す・消す',['品目ページ右上の鉛筆を押すと、編集できます。直したら「保存」を押してください。','編集している間に、ほかの端末で在庫が変わると、在庫を直して保存する時に知らせます。欄に今の数が入るので、確かめて直してから、もう一度保存してください。','削除は編集画面の一番下です。消すと元に戻せません。']],
+  ['直す・消す',['品目ページ右上の鉛筆を押すと、編集できます。直したら「保存」を押してください。','編集している間に、ほかの端末で在庫が変わると、在庫を直して保存する時に知らせます。欄に今の数が入るので、確かめて直してから、もう一度保存してください。','削除は編集画面の一番下です。消す前に取った控えがあれば、消した品目を戻せます。控えが無いと戻せません。']],
   ['出品文を作る',['品目ページの「出品用の説明文」を開きます。','実物を見て、商品の状態・裏印・付属品を選ぶと、説明文をコピーできます。','店舗共通の文は、ホームの一番下の「設定・控え」→「出品文の定型文」で決めます。']],
   ['ホームのランキング',['販売数・入荷数・在庫数の上位5品目が出ます。「上位50品目を見る」で続きを見られます。','「7日」「30日」「90日」「150日」で、数える期間を変えられます。']],
   ['品目ページの数字',[['粗利率','売値のうち、利益が占める割合です。（売値−買値）÷売値で計算します。買値8,500円・売値17,000円なら50%です。シリーズの画面にも出ます。買値か売値が空欄の時や、売値が0円の時は「—」です'],['最後に動いた日','在庫を最後に増減した日'],['30日の販売数','この30日に減らした数の合計'],['在庫の履歴','増減した日時と数。新しい順に30件まで出ます'],['値段の変更履歴','買値・売値を変えた日と、前後の値段']]],
