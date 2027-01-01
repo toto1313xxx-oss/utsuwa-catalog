@@ -846,12 +846,12 @@ const DASH=[   // [印, 名前, 補足, 目立たせるか, 絵]
   ['dead','デッド在庫',()=>new Date()<DEAD_FROM?`${md(DEAD_FROM)}ごろから`:home.log?`${deadItems(DEADS[0]).length}品目`:'…',()=>!!home.log&&deadItems(DEADS[0]).length>0,'<path d="M7 4h10M7 20h10M8 4c0 5 8 5 8 8s-8 3-8 8M16 4c0 5-8 5-8 8s8 3 8 8"/>'],
   ['cam','写真で探す','似た器を探す',0,'<path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4"/><circle cx="12" cy="12" r="3.6"/>'],
   ['low','補充の候補',()=>home.log?`${lowItems().length}品目`:'…',()=>!!home.log&&lowItems().length>0,'<path d="M5 12a7 7 0 0 1 12-5l2 2M19 12a7 7 0 0 1-12 5l-2-2"/><path d="M19 4v5h-5M5 20v-5h5"/>'],
-  ['mov','動いた品',()=>home.log?`30日で${home.log.filter(l=>l.t>=+agoDays(29)&&hItem(l.item_id)).length}件`:'…',0,'<path d="M4 8h14l-3.5-3.5M20 16H6l3.5 3.5"/>'],
+  ['zero','在庫なし',()=>`${state.items.filter(i=>i.stock===0).length}品目`,0,'<path d="M4 8l8-4 8 4v8l-8 4-8-4z"/><path d="M9 9.5l6 5M15 9.5l-6 5"/>'],
   ['wish','入荷希望',()=>{ const n=state.items.filter(wishOf).length, a=arrived().size; return a?`${n}品目・入荷${a}`:`${n}品目`; },()=>arrived().size>0,'<path d="M12 3v10M8 9.5l4 4 4-4"/><path d="M4 13v7h16v-7"/>']];
-const DASH_ST=['zero','shelf','dup','noph','new','chg'], DASH_ETC=[['man','取り扱い説明書'],['form','出品文の定型文'],['out','データを書き出す（控え）'],['menu','設定・控え']];
+const DASH_ST=['mov','shelf','dup','noph','new','chg'], DASH_ETC=[['man','取り扱い説明書'],['form','出品文の定型文'],['out','データを書き出す（控え）'],['menu','設定・控え']];
 const openPanel = v => { home.sel='all'; home.kind=''; home.top=0; home.panel=v; go('/l'); };
 const DASH_DO={ rank:()=>{ home.panel=''; pickHome(home.rk||'down'); }, add:()=>addMenu(), all:()=>{ home.panel=''; pickHome('all'); }, brand:()=>openPanel('b'), kind:()=>openPanel('k'), shelf:()=>{ state.brand=0; go('/c'); }, cam:()=>photoSourceMenu(), man:()=>manualSheet(), form:()=>settingsSheet(), out:()=>exportSheet(), menu:()=>menu() };
-for(const k of ['chk','low','mov','wish','dead',...DASH_ST]) DASH_DO[k]??=()=>{ home.panel=''; pickHome(k); };
+for(const k of ['chk','low','zero','wish','dead',...DASH_ST]) DASH_DO[k]??=()=>{ home.panel=''; pickHome(k); };
 // ランキングの行。ホームの窓は先頭の数行だけ、一覧は上位50品目
 const place=list=>{ let no=0, prev; return list.map((x,j)=>{ if(x.n!==prev){ no=j+1; prev=x.n; } return { ...x, no }; }); };   // 同じ数は同じ順位
 const daysSw = () => `<span class="hsw">${[7,30,90,150].map(d=>`<button type="button" data-days="${d}" aria-pressed="${d===home.days}">${d}日</button>`).join('')}</span>`;
@@ -866,7 +866,7 @@ function homeTop(){
   const v=x=>typeof x==='function'?x():x, k=home.rk||'down';
   return `<div class="dsh"><h1 class="vh">ホーム</h1><section class="drk"><div class="hhd"><h2>ランキング</h2>${k==='most'?'':daysSw()}</div>${tabs('rk',RANKS,k)}<div>${rankBody(k,5)}</div><button type="button" class="dall" data-do="rank">上位50品目を見る${ICON.next}</button></section>
     <div class="dgr">${DASH.map(([k,t,s,w,i])=>{ const on=v(w); return `<button type="button" data-do="${k}">${dsvg(i)}${on?'<i class="dot"></i>':''}<span><b>${t}</b><small class="${on?'red':''}">${v(s)}</small></span></button>`; }).join('')}</div></div>
-    <div class="dls">${DASH_ST.map(k=>{ const [,t,n,w]=HOME_ST.find(x=>x[0]===k), c=n(); return `<button type="button" data-do="${k}"><span>${t}</span><b class="num ${w&&c?'warn':c?'':'nil'}">${c}</b>${ICON.next}</button>`; }).join('')}</div>
+    <div class="dls">${DASH_ST.map(k=>{ const [,t,n,w]=HOME_ST.find(x=>x[0]===k), c=k==='mov'&&!home.log?'…':n(); return `<button type="button" data-do="${k}"><span>${t}</span><b class="num ${w&&c?'warn':c?'':'nil'}">${c}</b>${ICON.next}</button>`; }).join('')}</div>
     <div class="dls">${DASH_ETC.map(([k,t])=>`<button type="button" data-do="${k}"><span>${t}</span>${ICON.next}</button>`).join('')}</div>`;
 }
 // 一覧の並べ替え。価格は売値で比べ、空欄の品はどちらの順でも最後に置く
